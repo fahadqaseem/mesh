@@ -1,8 +1,17 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: 2026-11-18.
+Snapshot, rewritten at the end of every work block. Last updated: 2026-12-01.
 
 ## Latest
+- **Prof. Zhong's questions of 20 Nov, `docs/results/2026-12-01_zhong_answers.md`:**
+  1. Renders of MeshFlow on clean GT points vs GT vs TSDF input (12 set B shapes). Chamfer is on 5k surface samples
+     (`protocol.py:64`), not vertices; 2.93 = 2.37 sampling floor + 0.56; exact surface distance 0.65% each way; on
+     vertices it would be 8.00. The TSDF-input mesh's 6.20 comes from holes (GT -> mesh p95 12.9).
+  2. Region labelling documented (rule, threshold, file:line); figure priority unobserved > thin > boundary.
+  3. 4K pick = `default_rng(0).choice(1M, 4096, replace=False)` on the area-uniform TSDF cloud; FPS = our exact NumPy
+     greedy FPS from the point farthest from the centroid (`fps.py:7-31`).
+  4. Outliers are unsigned; 21% of set B outliers > 0.02 lie inside the GT (thingi_105924: 50%, sunken top/bottom faces).
+  5. Triangle Splatting: CUDA 12.6 / NVIDIA only, COLMAP or Blender input; only `create_off.py` runs on the Mac.
 - **Prof. Zhong's five follow-ups (email 17 Nov), `docs/results/2026-11-19_zhong_followups.md`:**
   1. Point map vs TSDF (same pixels, same alignment, 1M points): TSDF fusion improves consistency (set B Chamfer
      6.07 -> 5.58 and outliers > 0.02 31% -> 24%, both 12/12; offset halved) but costs coverage (recall all 0.740 ->
@@ -99,6 +108,8 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-11-18.
 - Queue tooling (`scripts/overnight.sh`; disk and memory thresholds via MIN_DISK_GB / MIN_MEM_PCT). 42 tests pass.
 
 ## Blocked
+- **Triangle Splatting** needs an NVIDIA GPU (CUDA 12.6, custom CUDA rasteriser, hard-coded "cuda"); waits for the
+  lab GPU. Our renders can be fed in Blender format (transforms_train.json from gt_cam_poses.npy) without COLMAP.
 - **ShapeNetCore v2 and Toys4K are gated.** Fahad must request access himself: ShapeNetCore, accept the terms at
   https://huggingface.co/datasets/ShapeNet/ShapeNetCore; Toys4K, the form linked from
   https://github.com/rehg-lab/lowshot-shapebias/tree/main/toys4k. Then `python scripts/prep_dataset.py --dataset

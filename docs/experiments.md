@@ -11,6 +11,7 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 4. [ ] ShapeNet / Toys4K: Fahad requests access, then `scripts/prep_dataset.py --n 3` on the real files.
 5. [ ] Finer gap points (snap the kernel points to a local surface fit).
 6. [ ] Unseen surface (the rig never sees the underside): views from below.
+7. [ ] Triangle Splatting (lab GPU only): our renders + gt_cam_poses as Blender transforms, TSDF cloud as points3d.ply.
 
 Done: env + pytest (11-06); MeshFlow weights downloaded (11-07); 8 Thingi10K shapes rendered v1 (Y-up, 2 rings x 8,
 procedural texture); VGGT on all 8 scenes (16 views); alignment stage (camera Umeyama + ICP); point-cloud evaluation;
@@ -34,6 +35,18 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-01  Prof. Zhong's questions of 20 Nov (set B, no new VGGT / MeshFlow runs)
+Goal: renders of the clean-GT-points meshes and why ~265 vertices score Chamfer 2.93; how the regions were labelled;
+  exact 4K pick and FPS; whether outliers are unsigned; what Triangle Splatting needs.
+Command: `python scripts/zhong_answers.py render|chamfer|outliers` (outliers with `--example thingi_105924`).
+Result: Chamfer is on 5k surface samples (protocol.py:64), stored values reproduce < 0.001. Clean-GT-points meshes:
+  Chamfer 2.93 vs a 5k sampling floor of 2.37; exact surface distance 0.65 each way; on vertices only 8.00. TSDF-input
+  mesh: 6.20, GT -> mesh 3.30 (p95 12.9): holes, not too few vertices. Outliers are unsigned; 21% of set B outliers
+  > 0.02 lie inside the GT (0-50% per shape; thingi_105924: fused top/bottom faces 0.02-0.05 inside). Triangle
+  Splatting: CUDA 12.6 + NVIDIA only, COLMAP or Blender transforms input; only create_off.py runs on the Mac.
+Report: docs/results/2026-12-01_zhong_answers.md (3 figures).
+Next: Triangle Splatting on the lab GPU from our cameras (Blender format) once it is available.
 
 ### 2026-11-18  Prof. Zhong's follow-ups of 17 Nov (five items; set A 7 + set B 12, no tuning)
 Goal: answer the 17 Nov email: point map vs TSDF; Gaussian thresholds by GT region; points per Gaussian; MeshFlow
