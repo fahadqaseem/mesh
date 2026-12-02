@@ -3,15 +3,15 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
-1. [ ] Fri 20 Nov with Prof. Zhong: methods.pdf, equal count, outliers, seeded 4K, ICP check, conf ablation, depth scale,
-       views / focal, and his five follow-ups (docs/results/2026-11-19_zhong_followups.md).
-2. [ ] If Prof. Zhong agrees: 12 views over three rings as the test rig; rerun set A and the gap fill on it.
-3. [ ] 12/16 views: pilot TSDF min_views 2 on pencilpot (floaters from single views), then set A/B; then the gap fill
-       on the 16-view clouds.
-4. [ ] ShapeNet / Toys4K: Fahad requests access, then `scripts/prep_dataset.py --n 3` on the real files.
-5. [ ] Finer gap points (snap the kernel points to a local surface fit).
+1. [ ] Triangle Splatting on the Wayne State Grid: garden demo first (`docs/grid_triangle_splatting.md`), then our
+       shapes in Blender format (renders + gt_cam_poses), after MeshFlow (Nov 20 decision).
+2. [ ] 20 to 30 views per object (Nov 20 decision): choose the rig, rerun set B; pilot TSDF min_views 2 for floaters.
+3. [ ] ShapeNet next (Nov 20 decision): Fahad requests access, then `scripts/prep_dataset.py --n 3` on the real files.
+4. [ ] MeshFlow retraining at ~10K points: find or write training code (none in the public repo).
+5. [ ] Points-stage Gaussians, if any: Gaussian Surfels (Dai et al. 2024) only. Gaussian gap fill is off the main path.
 6. [ ] Unseen surface (the rig never sees the underside): views from below.
-7. [ ] Triangle Splatting (lab GPU only): our renders + gt_cam_poses as Blender transforms, TSDF cloud as points3d.ply.
+Done 20 Nov: the Friday meeting (methods.pdf, equal count, outliers, seeded 4K, follow-ups); 1 Dec: answers to the
+20 Nov questions.
 
 Done: env + pytest (11-06); MeshFlow weights downloaded (11-07); 8 Thingi10K shapes rendered v1 (Y-up, 2 rings x 8,
 procedural texture); VGGT on all 8 scenes (16 views); alignment stage (camera Umeyama + ICP); point-cloud evaluation;

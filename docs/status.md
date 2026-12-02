@@ -1,6 +1,17 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: 2026-12-01.
+Snapshot, rewritten at the end of every work block. Last updated: 2026-12-02.
+
+## Nov 20 decisions (Prof. Zhong, meeting of Fri 20 Nov; recorded 2 Dec)
+- **Core pipeline, no 3DGS before the mesher:** photos -> VGGT -> TSDF -> dense points -> MeshFlow / HD-PEA.
+- **Gaussians in the points stage only if surface-constrained:** Gaussian Surfels (Dai et al. 2024), not free 3DGS.
+- **Gaussian gap fill is off the main path** (kept as a documented ablation, not the default).
+- **Triangle Splatting after MeshFlow is the proposed contribution.**
+- **Next data:** 20 to 30 views per object; ShapeNet next.
+- **MeshFlow retraining at ~10K input points.** The public repo has no training code, so this needs the training code
+  (or our own training loop) first.
+- **Compute:** Triangle Splatting is not blocked. Until January, GPU work runs on the Wayne State Grid (NVIDIA GPUs);
+  lab GPU access comes in January. Grid setup: `docs/grid_triangle_splatting.md`.
 
 ## Latest
 - **Prof. Zhong's questions of 20 Nov, `docs/results/2026-12-01_zhong_answers.md`:**
@@ -11,7 +22,8 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-01.
   3. 4K pick = `default_rng(0).choice(1M, 4096, replace=False)` on the area-uniform TSDF cloud; FPS = our exact NumPy
      greedy FPS from the point farthest from the centroid (`fps.py:7-31`).
   4. Outliers are unsigned; 21% of set B outliers > 0.02 lie inside the GT (thingi_105924: 50%, sunken top/bottom faces).
-  5. Triangle Splatting: CUDA 12.6 / NVIDIA only, COLMAP or Blender input; only `create_off.py` runs on the Mac.
+  5. Triangle Splatting: CUDA 12.6 / NVIDIA only, COLMAP or Blender input; only `create_off.py` runs on the Mac. Runs on
+     the Wayne State Grid (setup: `docs/grid_triangle_splatting.md`).
 - **Prof. Zhong's five follow-ups (email 17 Nov), `docs/results/2026-11-19_zhong_followups.md`:**
   1. Point map vs TSDF (same pixels, same alignment, 1M points): TSDF fusion improves consistency (set B Chamfer
      6.07 -> 5.58 and outliers > 0.02 31% -> 24%, both 12/12; offset halved) but costs coverage (recall all 0.740 ->
@@ -105,11 +117,11 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-01.
 - Render -> VGGT (8 views) -> TSDF fusion -> camera alignment -> points scored vs GT -> MeshFlow -> protocol v1, all on
   the Mac under the memory rules. Points sources: TSDF (default), filtered (v2), Gaussian centres, Gaussian kernels, TSDF + kernel gap fill.
 - TSDF stage standalone from a saved raw depth file (`scripts/tsdf_points.py`), with timing and peak memory.
+- GPU work (Triangle Splatting; later MeshFlow retraining) goes to the Wayne State Grid until January, then the lab GPU.
+  Step-by-step Grid setup and the garden demo job: `docs/grid_triangle_splatting.md` (written, not run yet).
 - Queue tooling (`scripts/overnight.sh`; disk and memory thresholds via MIN_DISK_GB / MIN_MEM_PCT). 42 tests pass.
 
 ## Blocked
-- **Triangle Splatting** needs an NVIDIA GPU (CUDA 12.6, custom CUDA rasteriser, hard-coded "cuda"); waits for the
-  lab GPU. Our renders can be fed in Blender format (transforms_train.json from gt_cam_poses.npy) without COLMAP.
 - **ShapeNetCore v2 and Toys4K are gated.** Fahad must request access himself: ShapeNetCore, accept the terms at
   https://huggingface.co/datasets/ShapeNet/ShapeNetCore; Toys4K, the form linked from
   https://github.com/rehg-lab/lowshot-shapebias/tree/main/toys4k. Then `python scripts/prep_dataset.py --dataset
@@ -132,33 +144,28 @@ Dense output is the default since 15 Nov (1M points). "Recall all" = share of th
   either way, so 1M vs 200k does not change its input distribution); upper bound on clean GT points 2.93 / 0.979 / 265.
 
 ## Next 3 steps
-1. Fri 20 Nov meeting: methods.pdf, equal count, outliers, seeded 4K, ICP / conf ablation, depth scale, low views,
-   12 views over three rings, focal fit, and the five follow-ups of 17 Nov.
-2. If agreed: 12 views over three rings as the rig; rerun set A, the gap fill and MeshFlow on it.
-3. Depth bias: only fixable with a depth model that takes the known focal as input (VGGT has none); look for one.
+1. Triangle Splatting on the Wayne State Grid: build and run the Mip-NeRF 360 garden demo
+   (`docs/grid_triangle_splatting.md`), then our shapes in Blender format (cameras from gt_cam_poses.npy), starting
+   after MeshFlow as agreed.
+2. 20 to 30 views per object: pick the rig and rerun set B through VGGT -> TSDF -> MeshFlow (Mac memory rules: VGGT in
+   chunks of at most 8 views, or on the Grid).
+3. ShapeNet: needs the access request (see Blocked); then `scripts/prep_dataset.py` on a few shapes.
 
 ## Open questions
-- **Kernel allocation: fixed k per Gaussian instead of opacity weighting?** Marginally better (precision +1.5, F1@0.01
-  +0.012, both sets) and simpler. Small change; for Prof. Zhong.
-- **Gap fill: keep, filter or drop?** Better Chamfer and recall, +4 points of outliers; the outliers sit in occluded
-  regions no view sees, so filters cannot remove them without removing the gains, and lower confidence thresholds do
-  not help (17 Nov). For Prof. Zhong.
+- **Triangle Splatting "after MeshFlow": how exactly?** Initialise the triangles from the MeshFlow mesh and refine them
+  against the photos, or run it on the photos and compare with MeshFlow? To confirm with Prof. Zhong before our shapes.
+- **MeshFlow retraining at ~10K points:** no training code is public. Ask the authors, or write our own loop? Training
+  data is also unstated (`docs/meshflow_public_vs_paper.md`).
+- **Settled on 20 Nov** (see "Nov 20 decisions"): gap fill, kernel allocation and the Gaussian settings (gap fill off
+  the main path); camera rig and 16 views (20 to 30 views next); points default (TSDF, no 3DGS before the mesher).
 - **Correct VGGT's depth bias?** A pure depth scale (18 Nov) is mixed; a GT-free focal fit is impossible (19 Nov, it
   returns VGGT's own focal). A real fix needs a depth model that accepts the known focal. Worth looking for one?
-- **Camera rig:** 12 views over three rings is the best cloud (Chamfer 5.29, recall 0.797) and fits on the laptop one
-  scene at a time. Make it the test rig? It changes the data, so every earlier number would need a rerun. For Prof. Zhong.
 - **Paper vs release (MeshFlow):** our MeshFlow numbers are for the released checkpoint, which differs from the paper's
   model; say so whenever we compare with the paper's tables.
-- **16 views as the default?** Safe on the laptop and better on F1, NC and recall, worse on Chamfer until the
-  floaters are handled. For Prof. Zhong; my plan is to pilot min_views first.
-- **Points default = TSDF + gap fill?** Better cloud on every main metric except F1@0.01 (-0.004), but it needs the
-  3DGS step (~10 s per object with msplat, not bit-reproducible) and is a worse MeshFlow input. For Prof. Zhong.
 - **MeshFlow's vertex count depends on how its 4,096 input points are spread** (random surface samples ~900, FPS
   ~3,800, same accuracy). Worth asking the MeshFlow authors or checking once their training code is out; it matters
   for any input we design for it.
 - **Which point metric leads?** The protocol subsamples (5k for Chamfer, 100k for F1), so it is blind to density; the
   all-points recall is the density-sensitive one. Proposal: keep Chamfer + F1@0.01 as the headline, report the
   all-points recall next to them.
-- **Gaussian settings were chosen on pencilpot only**, and the Gaussians start from 100k TSDF points, so they are not
-  independent of the TSDF cloud.
 - **Known focal as the headline**; **one frame for all metrics** (MeshFlow's [-0.5, 0.5] cube). Unchanged.

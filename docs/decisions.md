@@ -57,3 +57,10 @@ Things agreed with Prof. Zhong, with the date. Add new ones at the bottom.
 | 2026-11-18 | TSDF fusion stays the points stage; the point head is not an option | Same pixels, same alignment: TSDF vs unfused known-focal depth, Chamfer 6.07 -> 5.58 and outliers -7.2 on 12 of 12 (recall all -0.058); point head Chamfer 8.12, worse on 12 of 12. My call |
 | 2026-11-18 | Gap-fill thresholds (opacity >= 0.5, largest axis <= 0.05) stay; the allocation rule stays opacity-weighted until Prof. Zhong decides | No threshold raises gap-point precision without losing most of the fill; fixed k per Gaussian is only marginally better (precision +1.5, Chamfer -0.07). My call, proposal for Friday |
 | 2026-12-01 | Triangle Splatting is not run on the laptop; queued for the lab GPU | Needs CUDA 12.6 and two nvcc-built extensions, hard-coded "cuda", no CPU/MPS path (checked from the repo, commit 4699df9). Forced by the hardware |
+| 2026-11-20 | Core pipeline: photos -> VGGT -> TSDF -> dense points -> MeshFlow / HD-PEA; no 3DGS before the mesher | Prof. Zhong |
+| 2026-11-20 | If Gaussians are used in the points stage, only surface-constrained ones (Gaussian Surfels, Dai et al. 2024) | Prof. Zhong |
+| 2026-11-20 | Gaussian gap fill is off the main path (ablation only) | Prof. Zhong; follows the 18-19 Nov outlier results |
+| 2026-11-20 | Triangle Splatting after MeshFlow is the proposed contribution | Prof. Zhong |
+| 2026-11-20 | Next: 20 to 30 views per object, and ShapeNet | Prof. Zhong |
+| 2026-11-20 | Retrain MeshFlow at ~10K input points | Prof. Zhong; the public repo has no training code, so this needs it first |
+| 2026-11-20 | GPU work runs on the Wayne State Grid (NVIDIA GPUs) until January; lab GPU access from January. Triangle Splatting is not blocked (replaces the 2026-12-01 row 'queued for the lab GPU') | Prof. Zhong |
