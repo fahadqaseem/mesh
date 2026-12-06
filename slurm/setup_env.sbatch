@@ -24,6 +24,8 @@ $PIP install -q antlr4-python3-runtime==4.9.3
 $PIP install -q --only-binary :all: -r envs/p2m_requirements.txt
 $PIP install -q --no-deps -e third_party/vggt       # its pyproject pins torch 2.3.1 / numpy 1.26.1: keep ours
 $PIP install -q --no-deps -e .
+# load open3d at interpreter start (exit segfault on glibc 2.17 otherwise; see the file)
+cp envs/p2m_sitecustomize.py $ENV/lib/python3.11/site-packages/sitecustomize.py
 $PIP check || true
 $ENV/bin/python - <<'PY'
 import importlib

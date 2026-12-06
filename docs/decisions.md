@@ -67,3 +67,4 @@ Things agreed with Prof. Zhong, with the date. Add new ones at the bottom.
 | 2026-12-06 | Wayne State Grid is the main machine (Mac only for decks and notes); pipeline env = conda `.envs/p2m` with torch 2.6.0+cu124 and Open3D 0.20.0 (conda-forge) | Fahad; versions forced by the Grid's glibc 2.17 (newer torch wheels and every Open3D pip wheel need glibc >= 2.27) |
 | 2026-12-06 | Device configurable, default `cuda`, no silent fallback; MPS / hybrid paths removed; msplat 3DGS scripts marked legacy | Fahad (6 Dec plan); 3DGS off the main path since 20 Nov |
 | 2026-12-06 | VGGT runs in fp32 by default on the Grid (bf16 optional) | keeps numbers comparable with every Mac result (fp32 on MPS) |
+| 2026-12-06 | Grid results replace the Mac's as the reference from now on; per-shape Chamfer differences below ~0.1 are treated as noise | set B reproduction: means equal, 23/24 shapes within 0.10, the 5k-pick Chamfer std is 0.01-0.10 |

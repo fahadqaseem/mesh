@@ -46,10 +46,19 @@ multi-view photos
 
 ## Conventions
 
-- **Compute:**
-  - Light runs on the MacBook (device auto-selects CUDA, then MPS, then CPU).
-  - Heavy runs go on the lab GPU workstation later.
-  - Never hard-code `cuda`.
+- **Compute (since 2026-12-06):**
+  - The **Wayne State Grid** is the main machine (repo at `~/mesh`, branch work then merge). The MacBook is only for
+    decks and notes: no runs there (disk nearly full).
+  - Heavy work (VGGT, MeshFlow, Triangle Splatting, builds) runs as **Slurm jobs**, never on the VS Code login node.
+    GPU jobs: `--partition=galhp --qos=gpu --gres=gpu:nvidia_l40s:1`; CPU jobs and env builds: `--partition=mdtp
+    --qos=primary`. Jobs source `slurm/common.sh`; logs go to `logs/`.
+  - Envs are conda prefixes in `.envs/` (pipeline `.envs/p2m`, Triangle Splatting `.envs/tsplus`, `.envs/ts`), built
+    by `slurm/setup_env.sbatch` / `slurm/ts_setup.sbatch`. Keep this project separate from other projects in the home
+    folder (own envs, own folder).
+  - Device is configurable, default `cuda` (`src/photo2mesh/device.py`); never hard-code `cuda` in library code.
+  - glibc 2.17: torch <= 2.6 wheels, Open3D from conda-forge, and open3d must load before torch/trimesh (the env's
+    sitecustomize does it). Details: `docs/results/2026-12-06_grid_setup.md`.
+  - Lab GPU workstation from January.
 - **Never modify `third_party/`.** Wrap external code in adapters under `src/photo2mesh/mesh/` or `points/`.
 - **Every stage reads and writes files** (`.ply`, `.npz`, `.json`) under `outputs/<run_name>/<stage>/`, so any stage can be swapped or rerun alone.
 - **Log every experiment** in `docs/experiments.md`: date, command, config, data, result numbers, one-line takeaway.
@@ -80,15 +89,10 @@ current so that chat always sees the real state without being told.
 - If a strategy question comes up that Fahad should decide, write it under "Open questions" in status.md and
   carry on with the safest option instead of stopping.
 
-## Mac memory rules (added 2026-11-07 after a kernel panic)
+## Grid rules (replace the Mac memory rules of 2026-11-07, which no longer apply)
 
-The MacBook (M4 Pro, 24 GB unified memory, disk ~96% full) froze and restarted at about 00:15 on 2026-11-07:
-a watchdog timeout from memory and swap exhaustion. VGGT on 16 views peaked at ~19 GB, and the 4.5 GB MeshFlow
-checkpoint was loaded on top of that. Until heavy work moves to the lab GPU:
-- Run ONE heavy job at a time (VGGT, MeshFlow, ICP on millions of points). Never run things in parallel or in the background alongside another heavy job.
-- VGGT on the Mac: at most 8 views at a time, or process views in chunks. Free memory between scenes (separate processes, one per scene).
-- Downsample before saving points (voxel ~0.005 in unit scale, or cap at ~200k points). 2M-point clouds are wasteful; MeshFlow resamples anyway.
-- Load MeshFlow in one process per run and exit afterwards; do not keep CPU and MPS copies alive together.
-- Before a heavy run, check free memory (`vm_stat` / `memory_pressure`). If pressure is high, stop and say so instead of starting.
-- Delete raw.npz and other large intermediates that can be regenerated; keep outputs/ small.
-- Anything that needs more than this goes to the lab GPU. Note it in status.md under "Blocked".
+- Never run heavy jobs on the VS Code node (mdt25): only editing, git, and small CPU checks (seconds, little memory).
+- Checkpoints, data and outputs live in the git-ignored `ckpt/`, `data/`, `outputs/` under `~/mesh` (4 TB home quota;
+  no scratch needed). Hugging Face runs offline from `ckpt/` (`HF_HUB_OFFLINE=1` in `slurm/common.sh`).
+- Pin external code and weights to commits (third_party repos, Hugging Face revisions, torch.hub clones).
+- Mac reference outputs for comparison are in `outputs/mac_ref/`; the Grid reproduces them (set B, 2026-12-06).

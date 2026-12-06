@@ -3,9 +3,8 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
-0. [ ] **Grid move (6 Dec, branch grid/setup):** steps 1-3 done (env, device, checkpoints). Waiting for Fahad's data copy
-       (docs/results/2026-12-06_grid_setup.md section 2), then: set B reproduction (8 views, 12 views three rings),
-       CLAUDE.md update. Triangle Splatting+ and Triangle Splatting on garden: done 6 Dec.
+0. [ ] **Grid move (6 Dec, branch grid/setup): all six steps done;** set B reproduces the Mac (see the
+       setb_grid entry). Waiting for Fahad's approval to merge grid/setup into main.
 1. [ ] Triangle Splatting(+) on our shapes in Blender format (renders + gt_cam_poses), after MeshFlow (Nov 20
        decision). Garden demo done 6 Dec (both methods run on the Grid; see the ts_garden entry).
 2. [ ] 20 to 30 views per object (Nov 20 decision): choose the rig, rerun set B; pilot TSDF min_views 2 for floaters.
@@ -38,6 +37,24 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-06  setb_grid (set B reproduction on the Grid, step 4)
+Goal: check that the Grid gives the Mac's numbers (Fahad's 6 Dec plan, step 4).
+Input: 12 set B shapes; (a) 8 views 0,2,4,6,9,11,13,15 from data/scenes (= Mac `_dense`); (b) 12 views over three
+rings, + 17,19,21,23 from data/scenes_low (= Mac `_v12r3`). Renders byte-identical to the Mac's.
+Config: default.yaml (VGGT fp32, known focal, TSDF, 1M points, camera alignment), protocol v1 + exact-distance
+outliers (ds_report.score_new). Command: `sbatch slurm/setb_points.sbatch` (job 43616848, 13 min 43 s on one L40S
+for 24 runs), then `scripts/grid_compare.py`, `slurm/cd_spread.sbatch` (CPU, `scripts/cd_subsample_spread.py`).
+Result: 8 views Grid / Mac: Chamfer 5.58 / 5.58, F1@0.01 0.469 / 0.469, recall all @0.02 0.682 / 0.682, outliers
+> 0.02 23.9 / 23.9%. 12 views three rings: 5.30 / 5.29, 0.570 / 0.570, 0.797 / 0.797, 17.3 / 17.4%. Per shape 23 of
+24 Chamfer differences <= 0.10; thingi_1146183 8 views -0.17.
+Notes / what I saw: VGGT cameras and focal agree to float precision; fused pixels differ < 0.01%, TSDF faces ~0.1%;
+Grid-vs-Mac cloud distance = the noise floor of two halves of one cloud. Chamfer std over 20 picks of the 5k cloud
+points is 0.01-0.10, so <= 0.1 is pick noise. 1146183: an outlier blob at the min_part (1% of faces) threshold is
+kept on the Mac and dropped on the Grid (Grid better). Also found: open3d loaded after trimesh (not only torch)
+segfaults at exit on glibc 2.17; fixed with an env sitecustomize that loads open3d first (46 tests pass).
+Report: docs/results/2026-12-06_setb_grid_vs_mac.md.
+Next: merge after Fahad approves; Triangle Splatting on our shapes after MeshFlow.
 
 ### 2026-12-06  ts_garden  (Triangle Splatting+ and Triangle Splatting on Mip-NeRF 360 garden; Grid, L40S)
 Goal: step 5 of the Grid plan: set up both methods in their own envs, train on garden, compare; find TS+'s mesh

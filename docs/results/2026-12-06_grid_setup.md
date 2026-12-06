@@ -1,8 +1,8 @@
 # Moving photo2mesh to the Wayne State Grid
 
 Fahad Qaseem Khawar, 6 Dec 2026. Branch `grid/setup` (not merged into main until Fahad approves).
-Steps 1 to 3 and 5 are done (below). Step 4 (set B reproduction) is waiting for the data copy in section 2. Step 6
-comes last.
+All six steps are done. Step 4 (set B reproduction) has its own report: `2026-12-06_setb_grid_vs_mac.md`. Step 6:
+CLAUDE.md now names the Grid as the main machine.
 
 <!-- summary -->
 **Summary**
@@ -21,7 +21,9 @@ comes last.
   - 33.7 min, 2.2M vertices, 0.97M triangles;
   - only **1.32 triangles per vertex**: far from a connected surface (a closed mesh has ~6).
   - Its initial mesh is the full set of Delaunay tetrahedron faces of the SfM points (section 6).
-- **Waiting on Fahad:** the set B data copy for step 4 (section 2).
+- **Set B reproduces the Mac (step 4):** 8 views Chamfer 5.58 vs 5.58; 12 views over three rings 5.30 vs 5.29;
+  23 of 24 shapes within 0.10 (the 5k-point pick noise); thingi_1146183 at 8 views -0.17, an outlier blob at the 1%
+  small-component threshold (`2026-12-06_setb_grid_vs_mac.md`).
 <!-- /summary -->
 
 ## 1. Grid facts that shaped the setup
