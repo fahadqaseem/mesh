@@ -167,3 +167,96 @@ Downloaded with the env's `hf download ... --revision <sha> --local-dir ...` on 
 - The time is mostly reading the checkpoints from the home file system, not compute. On the Mac, VGGT took ~25 s
   and MeshFlow ~51 s per mesh (7 Nov log). For set B, several shapes therefore share one job, so each model loads
   once per job.
+
+## 5. Triangle Splatting+ and Triangle Splatting on Mip-NeRF 360 garden (step 5)
+
+**Code** (cloned into `third_party/`, never edited):
+- **Triangle Splatting+** (Held et al., arXiv 2509.25122): https://github.com/trianglesplatting2/triangle-splatting2
+  @ `fcde03d` (linked from https://trianglesplatting2.github.io). Submodules: `diff-triangle2-rasterization`
+  @ `42e62aa`, `simple-knn` @ `86710c2`, `eigen` @ `13bd149`.
+- **Triangle Splatting** (original): https://github.com/trianglesplatting/triangle-splatting @ `4699df9`. Submodules:
+  `diff-triangle-rasterization` @ `6d61f4c`, `simple-knn` @ `86710c2`.
+
+**Environments.** Two separate conda envs, `.envs/tsplus` and `.envs/ts` (git-ignored), built by
+`VARIANT=tsplus|ts sbatch slurm/ts_setup.sbatch` as CPU jobs (`mdtp`, 16 CPUs). The sources are copied to
+`.envs/<variant>-build/` and compiled there, so `third_party/` gets no build folders.
+
+| | Triangle Splatting+ | Triangle Splatting |
+|---|---|---|
+| authors' versions | Python 3.11, CUDA 12.6, torch 2.7.1 / torchvision 0.22.1 (README) | Python 3.11, CUDA 12.6, torch 2.4.0 / torchvision 0.19.0 (`requirements.yaml`) |
+| **ours** | Python 3.11, **torch 2.6.0+cu124** / torchvision 0.21.0, nvcc 12.4 | Python 3.11, **torch 2.4.0+cu124** / torchvision 0.19.0, nvcc 12.4 |
+| why it differs | torch 2.7.x pip wheels need glibc 2.28; 2.6.0 is the newest that installs on glibc 2.17. TS+'s Delaunay CMake refuses an nvcc whose version differs from torch's CUDA (`torch_bindings/CMakeLists.txt`), so nvcc must be 12.4 = the Grid's CUDA 12.4 install | the authors' torch; cu124 instead of the default cu121, so that one nvcc (12.4) serves both envs |
+| compiler | gcc 9.3.1 (devtoolset-9 behind module `gnu9/9.1.0`); CentOS 7's default gcc 7.3 is too old for C++17 extensions with torch ≥ 2.4 | same |
+| extensions | `diff-triangle2-rasterization`, `simple-knn`, the Delaunay `triangulation` module (CMake, adapted from RadFoam; needs CMake ≥ 3.27, pybind11, TBB: all from pip wheels), pytorch3d @ `5043d15` (pinned in `requirements.txt`; TS+ only imports `knn_points`, `scene/triangle_model.py:30`, and never calls it) | `diff-triangle-rasterization`, `simple-knn` |
+| left out | mmcv, mmengine, timm, pygame (`requirements.txt`): used only by segmentation / annotation tools, not by train / render / metrics | open3d: only `mesh.py` (TSDF mesh export) uses it, and no pip wheel installs on glibc 2.17 |
+| CUDA arch | `TORCH_CUDA_ARCH_LIST="8.9;9.0"` (L40S, H200) | same |
+
+- **Lmod:** inside batch shells here, `module load` did not change PATH. The jobs therefore put
+  `/wsu/el7/gnu9/9.1.0/root/usr/bin` and `/wsu/el7/cuda/12.4/bin` on PATH directly (the paths `module show` prints).
+- **Data:** `slurm/get_mipnerf360_garden.sbatch` downloads the official `360_v2.zip`, unpacks only `garden` into
+  `data/mipnerf360/garden` (git-ignored) and deletes the zip.
+- **Runs:** `VARIANT=tsplus|ts sbatch slurm/ts_garden.sbatch` runs the authors' garden settings
+  (`bash_scripts/m360_outdoor/eval_garden.sh` in each repo):
+  - TS+: `-i images_4 --eval`;
+  - TS: `-i images_4 --eval --max_shapes 5200000 --outdoor`;
+  - then `render.py` on the test views, `metrics.py`, and `scripts/ts_stats.py`.
+
+GARDEN_RESULT_PLACEHOLDER
+
+## 6. Where TS+ builds its initial mesh, and where it densifies and prunes
+
+All references are to `third_party/triangle-splatting2` @ `fcde03d`.
+
+**Initial mesh: a 3D Delaunay triangulation of the SfM points.**
+- `scene/dataset_readers.py:253-262`: the COLMAP points (`sparse/0/points3D.bin`, converted once to `points3D.ply`)
+  become `scene_info.point_cloud`.
+- `scene/__init__.py:95`: unless a checkpoint is loaded, `triangles.create_from_pcd(point_cloud, init_opacity,
+  set_sigma)`.
+- `scene/triangle_model.py:223-276`, `create_from_pcd`:
+  - removes duplicate points (rounded to 1e-6, `:226-229`);
+  - runs `triangulation.Triangulation(points)` (`:242`), the RadFoam-derived CUDA Delaunay in `src/delaunay`;
+  - reorders the points by its permutation (`:243-245`);
+  - takes the 4 faces of every tetrahedron (`:250-255`), sorts each face's indices and keeps the unique faces
+    (`:259-260`). The start is the **full set of tetrahedral faces** (interior faces included), not a surface;
+  - stores the vertices as `nn.Parameter`, the faces as int32 `_triangle_indices` (fixed, not optimised), a per-vertex
+    opacity weight, SH colours per vertex, and one global sigma (`:263-276`).
+
+**Training schedule** (`train.py`, defaults in `arguments/__init__.py:80-140`; every default is also a CLI flag,
+`arguments/__init__.py:30-47`). Every 500 iterations (`train.py:192`):
+
+1. **Pruning, from iteration 4000 (`start_pruning`), `train.py:194-211`.** A triangle is deleted when:
+   - its smallest vertex opacity is ≤ the threshold (`prune_triangles_threshold` 0.235, rising by +0.01 per round
+     after 5000, `:263`); or
+   - its max-blending importance is ≤ the same threshold; or
+   - its image-space size is > `prune_size` (1400).
+
+   The deletion itself is `TriangleModel.prune_triangles` (`scene/triangle_model.py:557`), which drops index rows.
+2. **Vertex cleanup, every round, `train.py:213-227`.** Vertices used by no triangle and below the opacity threshold
+   are removed (`_prune_vertices`, `scene/triangle_model.py:506`).
+3. **Densification, iterations 500 to 13000 (`densify_from_iter`, `densify_until_iter`), every 500,
+   `train.py:236-252`.** `add_new_gs` (`scene/triangle_model.py:581-616`):
+   - grows the vertex count by 23% (`add_percentage` 1.23), capped at `max_points` (3M);
+   - samples triangles by importance (alternating with size after 5000), with tiny triangles excluded, and always
+     adds the 100 largest (`splitt_large_triangles`);
+   - **splits each chosen triangle 1-to-4 at its edge midpoints** (`_update_params_fast`, `:399`). Midpoints are made
+     once per unique edge among the chosen triangles, so two chosen neighbours share them. A neighbour that was not
+     chosen keeps the old edge, which leaves a T-junction: the mesh is not kept conforming;
+   - deletes the parent triangles (`:614-616`).
+4. **Opacity floor, from 5000, `train.py:255-263`.** `update_min_weight` raises the minimum vertex opacity towards
+   `final_opacity` by iteration 24000, so the triangles end opaque.
+5. **Final clean-up after the loop (always run, no flag), `train.py:276-285`.** Every training view is rendered,
+   and triangles whose max blending weight is ≤ 0.5 are deleted.
+
+Not geometry: `start_upsampling` (20000) and iteration 25000 only change the render scaling factor (`train.py:100-103`).
+
+**What starting from a MeshFlow mesh with fixed topology would take** (planning only; nothing is run or changed):
+- **Initial mesh:** replace `create_from_pcd` with "vertices + faces from the MeshFlow mesh". This could be an
+  adapter in our repo that subclasses or patches `TriangleModel` (third_party stays untouched). The scene also needs
+  cameras: COLMAP or NeRF-synthetic format; for our renders, `transforms_*.json` from `gt_cam_poses.npy`.
+- **Densification and per-round pruning:** off through flags alone. Use `--densify_until_iter 0` and
+  `--start_pruning` > `--iterations`.
+- **Vertex cleanup (step 2)** removes nothing while every vertex is used.
+- **The final clean-up (step 5) is hard-coded.** It, and any change of `_triangle_indices`, must be blocked in the
+  adapter, e.g. by making `prune_triangles` a no-op.
+- **Opacity:** the floor schedule (step 4) changes opacities only. For a mesh that should stay opaque, start from
+  `final_opacity`.
