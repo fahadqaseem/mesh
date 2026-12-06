@@ -4,8 +4,9 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 
 ## Next up
 0. [x] **Grid move (6 Dec): all six steps done,** set B reproduces the Mac (setb_grid entry); merged into main 6 Dec.
-1. [ ] Triangle Splatting(+) on our shapes in Blender format (renders + gt_cam_poses), after MeshFlow (Nov 20
-       decision). Garden demo done 6 Dec (both methods run on the Grid; see the ts_garden entry).
+1. [ ] Triangle Splatting+ from a MeshFlow mesh (Nov 20 decision): design done 6 Dec,
+       `docs/ts_plus_meshflow_adapter.md` (patch points, flags, Blender-format input, metrics, runs E1-E4). Next: implement
+       the adapter, smoke test on one shape; open questions for Prof. Zhong in that doc.
 2. [ ] 20 to 30 views per object (Nov 20 decision): choose the rig, rerun set B; pilot TSDF min_views 2 for floaters.
 3. [ ] ShapeNet next (Nov 20 decision): Fahad requests access, then `scripts/prep_dataset.py --n 3` on the real files.
 4. [ ] MeshFlow retraining at ~10K points: find or write training code (none in the public repo).

@@ -25,12 +25,13 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-06.
 - Nothing. (Lab GPU from January; until then all GPU work is Slurm jobs on the Grid.)
 
 ## Next 3 steps
-1. Triangle Splatting on our shapes (Blender-format renders + cameras), started after MeshFlow.
+1. Implement the TS+-from-MeshFlow adapter (design: `docs/ts_plus_meshflow_adapter.md`), smoke test on one shape.
 2. 20-30 views per object (Nov 20 decision): choose the rig and rerun set B on the Grid.
 3. ShapeNet: prep once Fahad has access.
 
 ## Open questions
-- Prof. Zhong: when TS+ starts from a MeshFlow mesh, keep its topology fully fixed, or allow 1-to-4 splits?
+- Prof. Zhong: seven questions on TS+ from MeshFlow (fixed topology vs splits, moving vertices and a regulariser,
+  cameras, which MeshFlow input, normals, success criterion, scope): `docs/ts_plus_meshflow_adapter.md`.
 - Is the hard `min_part` 1% small-component cut worth replacing with something smoother (it causes the one Grid/Mac
   difference above 0.1)? Low priority.
 
