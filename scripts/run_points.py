@@ -42,7 +42,8 @@ def main() -> None:
     ap.add_argument("--reuse-raw", action="store_true",
                     help="skip VGGT and reload outputs/<run>/points/raw.npz (to re-tune filtering)")
     args = ap.parse_args()
-    cfg = yaml.safe_load(open(args.config))["points"]
+    top = yaml.safe_load(open(args.config))
+    cfg = top["points"]
     for kv in args.set:
         key, value = kv.split("=", 1)
         cfg[key] = yaml.safe_load(value)
@@ -65,7 +66,8 @@ def main() -> None:
     else:
         t_vggt = time.time()
         pred = run_vggt([images[i] for i in view_ids], use_depth_unprojection=cfg["use_depth_unprojection"],
-                        img_size=int(cfg.get("img_size", 518)))
+                        img_size=int(cfg.get("img_size", 518)), ckpt=cfg.get("vggt_ckpt", "ckpt/vggt"),
+                        device=top.get("device"), dtype=cfg.get("vggt_dtype", "fp32"))
         vggt_s = time.time() - t_vggt
         pred["view_ids"] = np.array(view_ids)
         if args.keep_raw:

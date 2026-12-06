@@ -22,13 +22,17 @@ def main() -> None:
     ap.add_argument("--mesher", default=None)
     ap.add_argument("--config", default="configs/default.yaml")
     args = ap.parse_args()
-    cfg = yaml.safe_load(open(args.config))["mesh"]
+    top = yaml.safe_load(open(args.config))
+    cfg = top["mesh"]
 
     name = args.mesher or cfg["mesher"]
     points = Path(args.points or Path("outputs") / args.run / "points" / "points.ply")
     out = Path("outputs") / args.run / "mesh" / f"{name}.obj"
 
-    mesher = get_mesher(name, **cfg.get(name, {}))
+    kw = dict(cfg.get(name) or {})
+    if name == "meshflow_cvpr":
+        kw["device"] = kw.get("device") or top.get("device")
+    mesher = get_mesher(name, **kw)
     mesh = mesher.run(points, out)
     print(f"[mesh] {name}: {len(mesh.vertices):,} verts, {len(mesh.faces):,} faces -> {out}")
 

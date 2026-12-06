@@ -8,7 +8,26 @@ photos ──VGGT──▶ points + normals + colours ──mesher──▶ mesh
                  (scripts/run_points.py)     (scripts/run_mesh.py)   (scripts/evaluate.py)
 ```
 
-## Setup (Mac, first time)
+## Setup (Wayne State Grid, main machine since 2026-12-06)
+
+Grid nodes run CentOS 7 (glibc 2.17): torch 2.6.0+cu124 from pip, Open3D 0.20.0 from conda-forge.
+Details and reasons: `docs/results/2026-12-06_grid_setup.md`. Never run heavy work on the VS Code node: use `sbatch`.
+
+```bash
+cd ~/mesh
+git clone https://github.com/facebookresearch/vggt.git third_party/vggt            # a288dd0
+git clone https://github.com/facebookresearch/meshflow.git third_party/meshflow    # 55f56f6
+sbatch slurm/setup_env.sbatch          # CPU job: builds the conda env ~/mesh/.envs/p2m (own cache), runs pytest
+# checkpoints (MeshFlow is gated: request access at huggingface.co/facebook/meshflow; token in ~/.cache/huggingface)
+.envs/p2m/bin/hf download facebook/VGGT-1B config.json model.safetensors --revision 860abec7937da0a4c03c41d3c269c366e82abdf9 --local-dir ckpt/vggt
+.envs/p2m/bin/hf download facebook/meshflow --revision 9249a90e4997e105e533d6f502453fa3b344676f --local-dir ckpt/meshflow
+sbatch slurm/check_gpu.sbatch          # L40S smoke test: VGGT on example photos + MeshFlow on a sphere
+```
+
+GPU jobs: `-p galhp -q gpu --gres=gpu:nvidia_l40s:1` (backup: `-p gmsap --gres=gpu:nvidia_h200:1`). Every job sources
+`slurm/common.sh`. Device: config `device` (default `cuda`) or `P2M_DEVICE=cpu` for CPU-only checks.
+
+## Setup (Mac, legacy: decks and notes only since 2026-12-06)
 
 ```bash
 cd "/Users/fahad/Downloads/To keep/2026/11 Nov/mesh"
@@ -28,10 +47,9 @@ hf auth login
 hf download facebook/meshflow --local-dir ckpt/meshflow   # files land in ckpt/meshflow/meshflow/
 ```
 
-VGGT weights download automatically the first time (`facebook/VGGT-1B`, about 5 GB).
+VGGT weights: `hf download facebook/VGGT-1B config.json model.safetensors --local-dir ckpt/vggt` (about 5 GB).
 
-On the Mac, code runs on MPS (Apple GPU) or CPU automatically. It will be slow; that is fine for
-small tests. Big runs go to the lab GPU workstation (same commands, it picks CUDA by itself).
+The MPS / hybrid device paths were removed on 2026-12-06; on the Mac, set `P2M_DEVICE=cpu` (slow) if needed.
 
 ## Run
 

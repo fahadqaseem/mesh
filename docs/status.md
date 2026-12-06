@@ -1,6 +1,19 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: 2026-12-02.
+Snapshot, rewritten at the end of every work block. Last updated: 2026-12-06.
+
+## Grid move (6 Dec, branch `grid/setup`, not merged into main)
+- **The Wayne State Grid is now the main machine.** Steps 1-3 of Fahad's plan are done; report
+  `docs/results/2026-12-06_grid_setup.md`.
+  - Conda env `~/mesh/.envs/p2m`: torch 2.6.0+cu124, Open3D 0.20.0 from conda-forge. 43 tests pass.
+  - Device configurable, default `cuda`; MPS / hybrid paths removed; msplat 3DGS scripts marked legacy.
+  - VGGT-1B and MeshFlow checkpoints in `ckpt/`, pinned to Hugging Face commits.
+  - L40S smoke test passes (`slurm/check_gpu.sbatch`).
+- **Waiting for Fahad:** copy the set B scenes and the Mac reference outputs (exact paths in section 2 of that report).
+  Then: set B reproduction (8 views; 12 views over three rings), Triangle Splatting+ / Triangle Splatting on garden,
+  and the CLAUDE.md update.
+- **Found:** on the Grid's glibc 2.17, a process that imported torch before open3d segfaulted at exit. Fixed:
+  photo2mesh imports open3d first; a regression test guards it.
 
 ## Nov 20 decisions (Prof. Zhong, meeting of Fri 20 Nov; recorded 2 Dec)
 - **Core pipeline, no 3DGS before the mesher:** photos -> VGGT -> TSDF -> dense points -> MeshFlow / HD-PEA.
@@ -117,11 +130,14 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-02.
 - Render -> VGGT (8 views) -> TSDF fusion -> camera alignment -> points scored vs GT -> MeshFlow -> protocol v1, all on
   the Mac under the memory rules. Points sources: TSDF (default), filtered (v2), Gaussian centres, Gaussian kernels, TSDF + kernel gap fill.
 - TSDF stage standalone from a saved raw depth file (`scripts/tsdf_points.py`), with timing and peak memory.
-- GPU work (Triangle Splatting; later MeshFlow retraining) goes to the Wayne State Grid until January, then the lab GPU.
-  Step-by-step Grid setup and the garden demo job: `docs/grid_triangle_splatting.md` (written, not run yet).
+- Wayne State Grid (6 Dec): env, checkpoints, VGGT and MeshFlow on an L40S (smoke test). No project data there yet.
+- GPU work (Triangle Splatting; later MeshFlow retraining) runs on the Grid until January, then the lab GPU.
+  Garden demo guide: `docs/grid_triangle_splatting.md` (written 2 Dec, not run yet; Grid facts are now known, see the
+  6 Dec report).
 - Queue tooling (`scripts/overnight.sh`; disk and memory thresholds via MIN_DISK_GB / MIN_MEM_PCT). 42 tests pass.
 
 ## Blocked
+- **Set B on the Grid** waits for Fahad's data copy (`docs/results/2026-12-06_grid_setup.md` section 2).
 - **ShapeNetCore v2 and Toys4K are gated.** Fahad must request access himself: ShapeNetCore, accept the terms at
   https://huggingface.co/datasets/ShapeNet/ShapeNetCore; Toys4K, the form linked from
   https://github.com/rehg-lab/lowshot-shapebias/tree/main/toys4k. Then `python scripts/prep_dataset.py --dataset
@@ -144,14 +160,14 @@ Dense output is the default since 15 Nov (1M points). "Recall all" = share of th
   either way, so 1M vs 200k does not change its input distribution); upper bound on clean GT points 2.93 / 0.979 / 265.
 
 ## Next 3 steps
-1. Triangle Splatting on the Wayne State Grid: build and run the Mip-NeRF 360 garden demo
-   (`docs/grid_triangle_splatting.md`), then our shapes in Blender format (cameras from gt_cam_poses.npy), starting
-   after MeshFlow as agreed.
-2. 20 to 30 views per object: pick the rig and rerun set B through VGGT -> TSDF -> MeshFlow (Mac memory rules: VGGT in
-   chunks of at most 8 views, or on the Grid).
-3. ShapeNet: needs the access request (see Blocked); then `scripts/prep_dataset.py` on a few shapes.
+1. Once the data is copied: reproduce set B on the Grid (8 views; 12 views over three rings) and compare each shape
+   with the 19 Nov Mac numbers.
+2. Triangle Splatting+ and Triangle Splatting on Mip-NeRF 360 garden (own conda envs under third_party/); find where
+   TS+ builds its initial Delaunay mesh and where it densifies and prunes.
+3. 20 to 30 views per object on the Grid (no Mac memory limit any more), then ShapeNet (access request pending).
 
 ## Open questions
+- **Merge `grid/setup` into main?** Waiting for Fahad's approval.
 - **Triangle Splatting "after MeshFlow": how exactly?** Initialise the triangles from the MeshFlow mesh and refine them
   against the photos, or run it on the photos and compare with MeshFlow? To confirm with Prof. Zhong before our shapes.
 - **MeshFlow retraining at ~10K points:** no training code is public. Ask the authors, or write our own loop? Training

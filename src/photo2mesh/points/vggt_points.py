@@ -1,7 +1,8 @@
 """Multi-view photos → dense coloured point cloud with VGGT.
 
 Requires the VGGT repo installed (see README): `pip install -e third_party/vggt`.
-Weights (facebook/VGGT-1B) download from Hugging Face on first use.
+Weights: the local copy in ckpt/vggt (facebook/VGGT-1B, downloaded with `hf download`, see README); config key
+points.vggt_ckpt. A Hugging Face repo id also works (downloads into the HF cache on first use).
 """
 from __future__ import annotations
 
@@ -42,8 +43,13 @@ def load_images(image_paths: list[str], img_size: int = 518):
     return torch.stack(out)
 
 
-def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_size: int = 518) -> dict[str, np.ndarray]:
+def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_size: int = 518,
+             ckpt: str = "ckpt/vggt", device: str | None = None, dtype: str = "fp32") -> dict[str, np.ndarray]:
     """Run VGGT on a list of images of one object/scene (img_size: input width, see load_images).
+
+    ckpt: local folder with config.json + model.safetensors (or a Hugging Face repo id); device: see pick_device;
+    dtype: fp32 (as on the Mac, all results up to 2026-12-02) or bf16 (autocast, CUDA compute capability >= 8 only;
+    the VGGT authors' default, faster and lighter, but not bit-comparable with the earlier numbers).
 
     Returns a dict of numpy arrays:
         points (S, H, W, 3), conf (S, H, W), colors (S, H, W, 3) in [0, 1], depth (S, H, W),
@@ -57,10 +63,15 @@ def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_si
     from vggt.utils.geometry import unproject_depth_map_to_point_map
     from vggt.utils.pose_enc import pose_encoding_to_extri_intri
 
-    device = pick_device()
-    # bf16 only on recent CUDA GPUs; fp32 elsewhere (MPS / CPU)
-    use_amp = device == "cuda" and torch.cuda.get_device_capability()[0] >= 8
-    model = VGGT.from_pretrained("facebook/VGGT-1B").to(device).eval()
+    device = pick_device(device)
+    if dtype not in ("fp32", "bf16"):
+        raise ValueError(f"VGGT dtype must be fp32 or bf16, got {dtype}")
+    use_amp = dtype == "bf16"
+    if use_amp and not (device.startswith("cuda") and torch.cuda.get_device_capability(torch.device(device))[0] >= 8):
+        raise ValueError("bf16 needs a CUDA GPU with compute capability >= 8 (L40S, H200); use dtype fp32")
+    if ckpt.startswith(("ckpt", ".", "/")) and not Path(ckpt).is_dir():     # local path (else: a Hugging Face repo id)
+        raise FileNotFoundError(f"VGGT checkpoint folder not found: {ckpt} (see README: hf download facebook/VGGT-1B)")
+    model = VGGT.from_pretrained(ckpt).to(device).eval()
     images = load_images(image_paths, img_size).to(device)    # (S, 3, H, W) in [0, 1]
 
     with torch.no_grad():

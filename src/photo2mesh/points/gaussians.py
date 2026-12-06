@@ -1,4 +1,8 @@
-"""Gaussian splatting as a points stage (decision 5: Gaussian centres vs interpolated points).
+"""LEGACY (2026-12-06): 3DGS training helpers for msplat (Metal), Mac only. 3DGS is off the main path since Prof. Zhong's 20 Nov decision (no 3DGS before
+the mesher; only surface-constrained Gaussians, if any). msplat is Apple Metal only and does not run on the
+Wayne State Grid; kept unchanged so the Nov results stay reproducible on the Mac.
+
+Gaussian splatting as a points stage (decision 5: Gaussian centres vs interpolated points).
 
 Pipeline per object: write the VGGT cameras and an initial cloud as a binary COLMAP model, train 3D Gaussian
 splatting on the Mac with msplat (Metal), then use the centres of the opaque Gaussians as MeshFlow's input points.

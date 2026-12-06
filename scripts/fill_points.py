@@ -1,4 +1,8 @@
-"""TSDF points plus Gaussian-kernel points only where the TSDF surface is missing (gap filling).
+"""LEGACY (2026-12-06): gap fill from msplat-trained Gaussians (off the main path, documented ablation). 3DGS is off the main path since Prof. Zhong's 20 Nov decision (no 3DGS before
+the mesher; only surface-constrained Gaussians, if any). msplat is Apple Metal only and does not run on the
+Wayne State Grid; kept unchanged so the Nov results stay reproducible on the Mac.
+
+TSDF points plus Gaussian-kernel points only where the TSDF surface is missing (gap filling).
 
 Usage:
     python scripts/fill_points.py --base <s>_tex_v3 --extra <s>_gsk --run <s>_tfill [--lo 0.03] [--hi 0.1] [--min-nbrs 0]

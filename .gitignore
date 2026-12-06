@@ -28,3 +28,7 @@ venv/
 docs/slides/
 .history/
 docs/papers/
+
+# Wayne State Grid (2026-12-06): conda envs, caches and job logs stay local
+.envs/
+logs/

@@ -5,9 +5,10 @@ Setup (see README):
     hf download facebook/meshflow --local-dir ckpt/meshflow   (files land in ckpt/meshflow/meshflow/)
 
 What this adapter adds on top of MeshFlowPipeline (third_party is never edited):
-- Device split. MeshFlow's from_pretrained silently uses CPU whenever CUDA is absent. On the Mac we put the DiT on MPS
-  (flow sampling is ~1.8x faster there) and keep the VAE decoder + mesh extraction on CPU (extraction is ~20x slower
-  on MPS). device="hybrid" is the default on Apple silicon; "cuda", "mps", "cpu" put everything on one device.
+- Device. One device for everything, from the config (default "cuda"; "cpu" for small checks). MeshFlow's own
+  from_pretrained silently uses CPU whenever CUDA is absent; photo2mesh.device.pick_device raises instead. (Until
+  2026-12-06 the Mac ran a "hybrid" split: DiT on MPS, VAE decoder and extraction on CPU, always fp32. Removed with
+  the move to the Wayne State Grid.)
 - guidance_scale=1.0 without a reference image: CFG would compare two identical empty conditions (2x compute, same result).
 - Output frame. MeshFlow normalises the input cloud itself (bbox centre, max radius 1) and generates in that frame.
   We map the mesh back with the exact inverse, computed from the input cloud (no fitting), so the mesh lands in the
@@ -31,9 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 def _sync(device: str) -> None:
     import torch
-    if device == "mps":
-        torch.mps.synchronize()
-    elif device == "cuda":
+    if device.startswith("cuda"):
         torch.cuda.synchronize()
 
 
@@ -50,12 +49,10 @@ class MeshFlowCVPR(Mesher):
                  dtype: str = "fp16", num_verts: int | None = None, device: str | None = None):
         self.ckpt_dir = str(ckpt_dir)
         self.steps, self.seed, self.num_verts = steps, seed, num_verts
-        picked = pick_device(None if device in (None, "hybrid") else device)
-        self.device = "hybrid" if (device == "hybrid" or (device is None and picked == "mps")) else picked
-        self.sample_device = "mps" if self.device == "hybrid" else self.device
-        self.decode_device = "cpu" if self.device == "hybrid" else self.device
+        self.device = pick_device(device)
+        self.sample_device = self.decode_device = self.device
         # half precision is only reliable on CUDA
-        self.dtype = dtype if self.device == "cuda" else "fp32"
+        self.dtype = dtype if self.device.startswith("cuda") else "fp32"
         self._pipeline = None
         self.last_timing: dict[str, float] = {}
 
@@ -66,12 +63,11 @@ class MeshFlowCVPR(Mesher):
                 sys.path.insert(0, str(third_party))
             import torch
             from meshflow.pipelines import MeshFlowPipeline
-            pipe = MeshFlowPipeline.from_pretrained(self.ckpt_dir, device="cuda" if self.device == "cuda" else "cpu",
-                                                    dtype=self.dtype)
-            if self.sample_device != pipe.device.type:
-                pipe._device = torch.device(self.sample_device)                 # tensors for sampling go here
-                pipe.models["denoiser"].to(self.sample_device)
-            pipe.models["mesh_model"].to(self.decode_device)
+            pipe = MeshFlowPipeline.from_pretrained(self.ckpt_dir, device=self.device, dtype=self.dtype)
+            if torch.device(self.device) != pipe.device:                        # e.g. cuda:1
+                pipe._device = torch.device(self.device)
+                pipe.models["denoiser"].to(self.device)
+            pipe.models["mesh_model"].to(self.device)
             self._pipeline = pipe
         return self._pipeline
 

@@ -1,7 +1,7 @@
 """Time CVPR MeshFlow on one point cloud and one device, phase by phase (load, sample, decode+extract).
 
 Usage:
-    python scripts/bench_meshflow.py --points outputs/<run>/align/points_aligned.ply --device mps --out outputs/<run>/mesh_bench
+    python scripts/bench_meshflow.py --points outputs/<run>/align/points_aligned.ply --device cuda --out outputs/<run>/mesh_bench
     add --check-cfg to also run guidance_scale=2.5 (the config default) and compare with 1.0
 Writes <out>/meshflow_<device>.ply and <out>/bench_<device>.json. Run one device per process so peak memory is per device.
 
@@ -25,9 +25,7 @@ sys.path.insert(0, str(REPO_ROOT / "third_party" / "meshflow"))
 
 
 def sync(device: str) -> None:
-    if device == "mps":
-        torch.mps.synchronize()
-    elif device == "cuda":
+    if device.startswith("cuda"):
         torch.cuda.synchronize()
 
 
@@ -56,7 +54,7 @@ def generate(pipe, points: str, device: str, steps: int, seed: int, guidance: fl
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--points", required=True)
-    ap.add_argument("--device", required=True, choices=["cpu", "mps", "cuda"])
+    ap.add_argument("--device", required=True, choices=["cpu", "cuda"])
     ap.add_argument("--out", required=True)
     ap.add_argument("--ckpt", default="ckpt/meshflow/meshflow")
     ap.add_argument("--steps", type=int, default=28)
@@ -71,8 +69,6 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     pipe = MeshFlowPipeline.from_pretrained(args.ckpt, device="cpu" if args.device != "cuda" else "cuda", dtype=args.dtype)
-    if args.device == "mps":
-        pipe.to("mps")                            # from_pretrained forces CPU when CUDA is absent
     sync(args.device)
     report = {"device": args.device, "steps": args.steps, "seed": args.seed, "dtype": args.dtype,
               "load_s": time.time() - t0, "points": args.points}

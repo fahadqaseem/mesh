@@ -1,0 +1,15 @@
+# pip part of the pipeline env (conda env at ~/mesh/.envs/p2m, built by slurm/setup_env.sbatch).
+# Wayne State Grid = CentOS 7, glibc 2.17: install with --only-binary :all: so pip never builds from source silently.
+# torch / torchvision come from the cu124 index (2.6.0 is the newest torch with glibc 2.17 wheels; VGGT pins 2.3.1,
+# MeshFlow pins 2.8.0; both run on 2.6). open3d, numpy, scipy, matplotlib come from conda-forge (no pip open3d wheel
+# for glibc 2.17).
+trimesh==4.10.1
+pyyaml
+pillow
+tqdm
+einops==0.8.1
+safetensors
+omegaconf==2.3.0
+diffusers==0.38.0
+huggingface_hub[hf_xet]
+pytest

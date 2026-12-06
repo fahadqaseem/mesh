@@ -1,5 +1,7 @@
 # Default settings. Copy to configs/<experiment>.yaml to change things per experiment.
 
+device: cuda                     # torch device for VGGT and MeshFlow: cuda | cuda:N | cpu (env P2M_DEVICE overrides; no MPS)
+
 points:
   fusion: tsdf                   # tsdf (v3, default since 2026-11-09) | points (v2: concatenate filtered per-view points)
   tsdf:                          # used when fusion = tsdf (settings chosen on pencilpot only)
@@ -9,8 +11,10 @@ points:
     min_views: 1                 # surface wherever at least one view saw it
     min_part: 0.01               # drop fused pieces under 1% of the area
     n_points: 1000000            # dense output is the default (Prof. Zhong, 9 Nov; decided 15 Nov); was 200k
-  view_ids: [0, 2, 4, 6, 9, 11, 13, 15]   # 8 views, 4 per ring (Mac memory rule); "all" for every image
+  view_ids: [0, 2, 4, 6, 9, 11, 13, 15]   # 8 views, 4 per ring (chosen under the Mac memory rule); "all" for every image
   img_size: 518                  # VGGT input width (multiple of 14); smaller = fewer tokens, less memory
+  vggt_ckpt: ckpt/vggt           # facebook/VGGT-1B @ 860abec (config.json + model.safetensors), see README
+  vggt_dtype: fp32               # fp32 (as on the Mac, comparable with all earlier numbers) | bf16 (CUDA cc >= 8 only)
   edge_rel: 0.0                  # depth-edge filter: drop pixels whose depth jumps > edge_rel * depth vs a neighbour (0 = off)
   edge_dilate: 1                 # widen detected edges by this many pixels
   fg_erode: 2                    # erode the foreground (conf > min_conf) mask by this many pixels
@@ -29,12 +33,12 @@ points:
 mesh:
   mesher: meshflow_cvpr          # meshflow_cvpr | hdpea
   meshflow_cvpr:
-    ckpt_dir: ckpt/meshflow/meshflow   # hf download nests config.yaml + model.pth one level down
+    ckpt_dir: ckpt/meshflow/meshflow   # facebook/meshflow @ 9249a90; hf download nests config.yaml + model.pth one level down
     steps: 28
     seed: 42
-    dtype: fp16                  # forced to fp32 off CUDA
+    dtype: fp16                  # fp16 | bf16 | fp32 (forced to fp32 on CPU; the Mac always ran fp32)
     num_verts: null              # rough target vertex count, null = model decides
-    device: null                 # null = auto: hybrid on Apple silicon (DiT on MPS, extraction on CPU), else cuda/cpu
+    device: null                 # null = the top-level device (default cuda); or cuda | cuda:N | cpu
   hdpea: {}
 
 eval:

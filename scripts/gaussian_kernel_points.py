@@ -1,4 +1,8 @@
-"""Gaussian kernel sampling: points drawn from each trained Gaussian's covariance, not just its centre.
+"""LEGACY (2026-12-06): needs splats trained by the legacy scripts/gaussian_points.py. 3DGS is off the main path since Prof. Zhong's 20 Nov decision (no 3DGS before
+the mesher; only surface-constrained Gaussians, if any). msplat is Apple Metal only and does not run on the
+Wayne State Grid; kept unchanged so the Nov results stay reproducible on the Mac.
+
+Gaussian kernel sampling: points drawn from each trained Gaussian's covariance, not just its centre.
 
 Usage:
     python scripts/gaussian_kernel_points.py --from <s>_gs --run <s>_gsk [--weight opacity|opacity_area] [--n 200000]

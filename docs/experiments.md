@@ -3,6 +3,9 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
+0. [ ] **Grid move (6 Dec, branch grid/setup):** steps 1-3 done (env, device, checkpoints). Waiting for Fahad's data copy
+       (docs/results/2026-12-06_grid_setup.md section 2), then: set B reproduction (8 views, 12 views three rings),
+       Triangle Splatting+ and Triangle Splatting on garden, CLAUDE.md update.
 1. [ ] Triangle Splatting on the Wayne State Grid: garden demo first (`docs/grid_triangle_splatting.md`), then our
        shapes in Blender format (renders + gt_cam_poses), after MeshFlow (Nov 20 decision).
 2. [ ] 20 to 30 views per object (Nov 20 decision): choose the rig, rerun set B; pilot TSDF min_views 2 for floaters.
@@ -35,6 +38,23 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-06  grid_setup  (Wayne State Grid: env, checkpoints, GPU smoke test; branch grid/setup)
+Goal: move the pipeline to the Grid (main machine from now on); steps 1-3 of Fahad's 6 Dec plan.
+Command: `sbatch slurm/setup_env.sbatch` (jobs 43616589, 43616643, 43616648; mdtp), `hf download` x2 (pinned revisions),
+  `sbatch slurm/check_gpu.sbatch` (job 43616653, alh4, L40S).
+Input: VGGT's own `examples/kitchen` (8 photos); a 20k-point unit sphere for MeshFlow. No project data on the Grid yet.
+Config: default.yaml + new keys: `device: cuda`, `points.vggt_ckpt: ckpt/vggt`, `points.vggt_dtype: fp32`.
+Result: 43 tests pass. VGGT fp32 145 s (with cold 5 GB checkpoint read), bf16 10 s, peak GPU 7.0 / 8.8 GB.
+  MeshFlow fp32 on the sphere: 544 V, 1,101 F, radius 1.005 ± 0.003, sampling 9.7 s + extraction 2.1 s.
+Notes / what I saw:
+  - Grid = CentOS 7, glibc 2.17: torch 2.6.0+cu124 (newest pip wheel that installs), Open3D 0.20.0 from conda-forge
+    (no pip wheel), everything else `--only-binary :all:`.
+  - torch imported before open3d -> segfault at process exit (libstdc++ thread-local destructor fallback on glibc
+    2.17). Fixed by importing open3d first in `photo2mesh/__init__.py`; regression test added.
+  - VS Code node mdt25 has 1 CPU / 5 GB: conda's solver was OOM-killed there; env builds run as CPU jobs.
+  - Report: docs/results/2026-12-06_grid_setup.md (includes the list of files to copy from the Mac).
+Next: Fahad copies set B scenes + Mac reference outputs; then step 4 (set B, 8 views and 12 views over three rings).
 
 ### 2026-12-01  Prof. Zhong's questions of 20 Nov (set B, no new VGGT / MeshFlow runs)
 Goal: renders of the clean-GT-points meshes and why ~265 vertices score Chamfer 2.93; how the regions were labelled;

@@ -1,4 +1,8 @@
-"""Task C: where the gap-fill outliers come from, and principled filters against them (no GT inside any filter).
+"""LEGACY (2026-12-06): analysis of msplat-trained Gaussians. 3DGS is off the main path since Prof. Zhong's 20 Nov decision (no 3DGS before
+the mesher; only surface-constrained Gaussians, if any). msplat is Apple Metal only and does not run on the
+Wayne State Grid; kept unchanged so the Nov results stay reproducible on the Mac.
+
+Task C: where the gap-fill outliers come from, and principled filters against them (no GT inside any filter).
 
 Usage:
     python scripts/gapfill_outliers.py --pilot                 # pencilpot only, full grid of filter settings

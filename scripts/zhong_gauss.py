@@ -1,4 +1,8 @@
-"""Gaussian gap fill by GT region (item 2) and points per Gaussian (item 3), Prof. Zhong's email of 17 Nov.
+"""LEGACY (2026-12-06): analysis of msplat-trained Gaussians. 3DGS is off the main path since Prof. Zhong's 20 Nov decision (no 3DGS before
+the mesher; only surface-constrained Gaussians, if any). msplat is Apple Metal only and does not run on the
+Wayne State Grid; kept unchanged so the Nov results stay reproducible on the Mac.
+
+Gaussian gap fill by GT region (item 2) and points per Gaussian (item 3), Prof. Zhong's email of 17 Nov.
 
 Usage: python scripts/zhong_gauss.py regions [--shapes ...]   -> outputs/<s>_dfill/eval/zhong_regions.json
        python scripts/zhong_gauss.py ppg [--shapes ...]       -> outputs/<s>_dfill/eval/zhong_ppg.json, zhong_size.npz

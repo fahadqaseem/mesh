@@ -1,4 +1,8 @@
-"""Write the job queue for the points-stage v3 headline rerun and the Gaussian-centres experiment.
+"""LEGACY (2026-12-06): the gaussians queue needs msplat (Metal). 3DGS is off the main path since Prof. Zhong's 20 Nov decision (no 3DGS before
+the mesher; only surface-constrained Gaussians, if any). msplat is Apple Metal only and does not run on the
+Wayne State Grid; kept unchanged so the Nov results stay reproducible on the Mac.
+
+Write the job queue for the points-stage v3 headline rerun and the Gaussian-centres experiment.
 
 Usage: python scripts/make_v3_queue.py {headline|gaussians}   -> outputs/v3_queue_<name>/queue.tsv
 Run with scripts/overnight.sh (QUEUE_DIR=outputs/v3_queue_<name> REPORT=docs/results/2026-11-09_v3_gaussians.md

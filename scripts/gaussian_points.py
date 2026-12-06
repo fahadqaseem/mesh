@@ -1,4 +1,8 @@
-"""Gaussian centres as the point input (decision 5): VGGT scene -> COLMAP -> 3DGS with msplat (Metal) -> centres.
+"""LEGACY (2026-12-06): trains 3DGS with msplat (Metal), Mac only. 3DGS is off the main path since Prof. Zhong's 20 Nov decision (no 3DGS before
+the mesher; only surface-constrained Gaussians, if any). msplat is Apple Metal only and does not run on the
+Wayne State Grid; kept unchanged so the Nov results stay reproducible on the Mac.
+
+Gaussian centres as the point input (decision 5): VGGT scene -> COLMAP -> 3DGS with msplat (Metal) -> centres.
 
 Usage:
     python scripts/gaussian_points.py --images data/scenes/<s>/images_tex --from <s>_tex_v3 --run <s>_gs \
@@ -40,7 +44,10 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=200_000, help="cap on output points")
     args = ap.parse_args()
 
-    import msplat
+    try:
+        import msplat
+    except ImportError:
+        raise SystemExit("msplat (Apple Metal 3DGS) is not installed: this legacy script only runs on the Mac")
 
     src, run = Path("outputs") / args.src / "points", Path("outputs") / args.run
     cams = np.load(src / "cameras.npz")
