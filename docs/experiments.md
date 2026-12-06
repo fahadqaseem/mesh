@@ -3,8 +3,7 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
-0. [ ] **Grid move (6 Dec, branch grid/setup): all six steps done;** set B reproduces the Mac (see the
-       setb_grid entry). Waiting for Fahad's approval to merge grid/setup into main.
+0. [x] **Grid move (6 Dec): all six steps done,** set B reproduces the Mac (setb_grid entry); merged into main 6 Dec.
 1. [ ] Triangle Splatting(+) on our shapes in Blender format (renders + gt_cam_poses), after MeshFlow (Nov 20
        decision). Garden demo done 6 Dec (both methods run on the Grid; see the ts_garden entry).
 2. [ ] 20 to 30 views per object (Nov 20 decision): choose the rig, rerun set B; pilot TSDF min_views 2 for floaters.

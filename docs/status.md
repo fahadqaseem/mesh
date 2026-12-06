@@ -2,7 +2,7 @@
 
 Snapshot, rewritten at the end of every work block. Last updated: 2026-12-06.
 
-## Grid move (6 Dec, branch `grid/setup`, not merged into main)
+## Grid move (6 Dec; `grid/setup` merged into main on 6 Dec)
 - **The Wayne State Grid is now the main machine; all six steps of Fahad's plan are done.** Reports:
   `docs/results/2026-12-06_grid_setup.md` (steps 1-3, 5) and `docs/results/2026-12-06_setb_grid_vs_mac.md` (step 4).
   - Conda env `~/mesh/.envs/p2m`: torch 2.6.0+cu124, Open3D 0.20.0 (conda-forge). 46 tests pass.
@@ -25,12 +25,11 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-06.
 - Nothing. (Lab GPU from January; until then all GPU work is Slurm jobs on the Grid.)
 
 ## Next 3 steps
-1. Merge `grid/setup` into main once Fahad approves.
-2. Triangle Splatting on our shapes (Blender-format renders + cameras), started after MeshFlow.
-3. 20-30 views per object (Nov 20 decision): choose the rig and rerun set B on the Grid.
+1. Triangle Splatting on our shapes (Blender-format renders + cameras), started after MeshFlow.
+2. 20-30 views per object (Nov 20 decision): choose the rig and rerun set B on the Grid.
+3. ShapeNet: prep once Fahad has access.
 
 ## Open questions
-- Fahad: approve merging `grid/setup` into main?
 - Prof. Zhong: when TS+ starts from a MeshFlow mesh, keep its topology fully fixed, or allow 1-to-4 splits?
 - Is the hard `min_part` 1% small-component cut worth replacing with something smoother (it causes the one Grid/Mac
   difference above 0.1)? Low priority.

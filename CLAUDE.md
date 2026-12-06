@@ -47,7 +47,7 @@ multi-view photos
 ## Conventions
 
 - **Compute (since 2026-12-06):**
-  - The **Wayne State Grid** is the main machine (repo at `~/mesh`, branch work then merge). The MacBook is only for
+  - The **Wayne State Grid** is the main machine and the only working machine (repo at `~/mesh`). The MacBook is only for
     decks and notes: no runs there (disk nearly full).
   - Heavy work (VGGT, MeshFlow, Triangle Splatting, builds) runs as **Slurm jobs**, never on the VS Code login node.
     GPU jobs: `--partition=galhp --qos=gpu --gres=gpu:nvidia_l40s:1`; CPU jobs and env builds: `--partition=mdtp
@@ -77,7 +77,10 @@ current so that chat always sees the real state without being told.
 
 **Git**
 - Commit after every meaningful step (a fix, a new script, a finished run, a log update). Small commits, clear messages.
-- Push to origin main after each commit (or at least at the end of every work block). Never leave a session with unpushed work.
+- The Grid is the only working machine (since 2026-12-06). Commit routine work directly to main and push to
+  origin main after each commit (or at least at the end of every work block). Never leave a session with unpushed work.
+- Use a branch only for risky experiments (e.g. large refactors, env rebuilds, changes that could break the
+  pipeline); push the branch, and merge into main only after Fahad approves.
 - Never commit data/, outputs/, ckpt/, third_party/, .venv/ or any weights (already in .gitignore). Check `git status` before committing.
 - Never force push or rewrite history.
 
