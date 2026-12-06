@@ -1,8 +1,8 @@
 # Moving photo2mesh to the Wayne State Grid
 
 Fahad Qaseem Khawar, 6 Dec 2026. Branch `grid/setup` (not merged into main until Fahad approves).
-Steps 1 to 3 are done (below). Step 4 (set B reproduction) is waiting for the data copy in section 2. Steps 5 and 6
-come after.
+Steps 1 to 3 and 5 are done (below). Step 4 (set B reproduction) is waiting for the data copy in section 2. Step 6
+comes last.
 
 <!-- summary -->
 **Summary**
@@ -14,7 +14,14 @@ come after.
 - **Checkpoints** are in `ckpt/` (git-ignored), pinned to Hugging Face commits: VGGT-1B `860abec`, MeshFlow `9249a90`.
 - **GPU jobs:** partition `galhp`, QOS `gpu`, `--gres=gpu:nvidia_l40s:1`. This is what `~/vla-failure-detector` uses;
   that project was read, not changed.
-- **Waiting on Fahad:** copy the set B renders and the Mac reference outputs (section 2).
+- **Triangle Splatting on garden (step 5)** reproduces its paper: PSNR 27.19 (paper 27.20), SSIM 0.863, LPIPS 0.106.
+  58.9 min on one L40S; 4.5M triangles as a soup.
+- **Triangle Splatting+ on garden:**
+  - PSNR 25.14, SSIM 0.779, LPIPS 0.226 (its paper's 360 average is 25.21);
+  - 33.7 min, 2.2M vertices, 0.97M triangles;
+  - only **1.32 triangles per vertex**: far from a connected surface (a closed mesh has ~6).
+  - Its initial mesh is the full set of Delaunay tetrahedron faces of the SfM points (section 6).
+- **Waiting on Fahad:** the set B data copy for step 4 (section 2).
 <!-- /summary -->
 
 ## 1. Grid facts that shaped the setup
@@ -201,7 +208,63 @@ Downloaded with the env's `hf download ... --revision <sha> --local-dir ...` on 
   - TS: `-i images_4 --eval --max_shapes 5200000 --outdoor`;
   - then `render.py` on the test views, `metrics.py`, and `scripts/ts_stats.py`.
 
-GARDEN_RESULT_PLACEHOLDER
+**Results.** Mip-NeRF 360 garden, `images_4`, 30,000 iterations, `--eval` split (every 8th image held out:
+24 test views), one NVIDIA L40S (node alh4, driver 550.163). One run each.
+
+| | Triangle Splatting+ (job 43616771) | Triangle Splatting (job 43616715) |
+|---|---:|---:|
+| PSNR (test) | 25.14 | 27.19 |
+| SSIM | 0.779 | 0.863 |
+| LPIPS (VGG) | 0.226 | 0.106 |
+| paper, garden | not given per scene. Mip-NeRF 360 average (Table 1, arXiv v1): 25.21 / 0.742 / 0.294, ~2M vertices | 27.20 / 0.863 / 0.106 (appendix Tables 3-5, arXiv 2505.19175v1) |
+| training wall time | 33.7 min (2,022 s; **includes** the Metric3D normal maps for all 185 images at load) | 58.9 min (3,531 s) |
+| test rendering (24 views, incl. loading) | 34 s | 35 s |
+| peak GPU memory (nvidia-smi, whole GPU, 1 s sampling) | 22.8 GiB | 20.6 GiB |
+| what is stored | indexed mesh: vertices + triangle indices | triangle soup: 3 own vertices per triangle |
+| vertices | 2,195,261 stored, 2,194,592 used by some triangle | 13,551,093 (= 3 x triangles; all positions distinct) |
+| triangles | 968,728 | 4,517,031 (cap `--max_shapes` 5.2M) |
+| average triangles per vertex (3T / used V) | **1.32** | 1.00 (soup, by construction) |
+
+Renders (3 of the 24 test views; rows: ground truth, Triangle Splatting, Triangle Splatting+):
+`docs/results/figures/2026-12-06_ts_garden_renders.jpg`. Full outputs: `outputs/ts_garden/{ts_43616715,tsplus_43616771}/`
+(git-ignored), each with `stats.json`, `results.json`, test renders and the checkpoint.
+
+**Reading.**
+- **Triangle Splatting reproduces its paper** on garden to the second decimal (PSNR 27.19 vs 27.20; SSIM and LPIPS
+  equal). That holds even with torch 2.4.0+cu124 and nvcc 12.4 instead of CUDA 12.6, so the Grid build is sound.
+- **Triangle Splatting+ is 2.05 dB below Triangle Splatting** (PSNR 25.14 vs 27.19; LPIPS 0.226 vs 0.106). This is
+  the expected price of opaque, connected triangles. Its garden score sits at the paper's 360 average (25.21), where
+  the outdoor garden would usually score above average, so it may be slightly low. Possible causes:
+  - torch 2.6 instead of 2.7.1;
+  - Metric3D's main branch at `eb5b6fa` (the authors' Metric3D revision is unknown);
+  - xformers absent (Metric3D falls back to plain attention);
+  - run-to-run noise.
+
+  One run cannot tell these apart.
+- **Speed:** TS+ trains in about half the time of TS here (33.7 vs 58.9 min), even with the normal maps computed first.
+  Both papers give 39 min as their Mip-NeRF 360 average: TS+ on an A100; TS on a GPU not stated in the part we read.
+- **GPU memory** is similar (21-23 GiB peak on the 46 GB L40S). A 24 GB GPU would be tight for either method.
+- **Size:** TS+ needs 2.2M vertices and 0.97M triangles; TS needs 4.5M triangles (13.6M vertex copies). The TS paper's
+  FPS table says "Garden (≈2M triangles)"; the authors' own garden script caps at 5.2M, and our run used 4.5M.
+- **Connectivity matters for our plan.** TS+ averages only **1.32 triangles per vertex**; a closed manifold mesh has
+  about 6 (T ≈ 2V, so 3T/V ≈ 6). TS+ shares vertices, but its garden result is far from a connected surface: mostly
+  isolated triangles and small fans left after pruning the Delaunay faces. A MeshFlow mesh with fixed topology would
+  be a very different starting point (see section 6).
+
+**Problems met on the way, all fixed in `slurm/ts_setup.sbatch`:**
+1. `fvcore` (sdist only, optional for pytorch3d): dropped.
+2. gcc 9 + nvcc 12.4 compile error in the Delaunay module (`<sstream>` swap ambiguity): conda-forge gcc 12 as host
+   compiler for that module only.
+3. TS+ loads Metric3D through torch.hub during training. Metric3D needs mmengine plus mmcv 1.x's `mmcv.utils`:
+   - mmcv 1.7.2 installed without compiled ops (pure Python), built with setuptools<70;
+   - Metric3D pinned to `eb5b6fa` in the torch.hub cache folder (`ckpt/torch_home/hub/yvanyin_metric3d_main`).
+
+   The first TS+ garden attempt (job 43616766) stopped on the missing `mmengine`; its output folder holds only the
+   log.
+
+Side effects to know:
+- TS+ writes its normal maps next to the images (`data/mipnerf360/garden/normals_4/`) and reuses them.
+- Metric3D's ViT-Large weights and LPIPS's VGG weights download into `ckpt/torch_home/` on first use.
 
 ## 6. Where TS+ builds its initial mesh, and where it densifies and prunes
 

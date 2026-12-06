@@ -10,8 +10,14 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-06.
   - VGGT-1B and MeshFlow checkpoints in `ckpt/`, pinned to Hugging Face commits.
   - L40S smoke test passes (`slurm/check_gpu.sbatch`).
 - **Waiting for Fahad:** copy the set B scenes and the Mac reference outputs (exact paths in section 2 of that report).
-  Then: set B reproduction (8 views; 12 views over three rings), Triangle Splatting+ / Triangle Splatting on garden,
-  and the CLAUDE.md update.
+  Then: set B reproduction (8 views; 12 views over three rings) and the CLAUDE.md update.
+- **Step 5 done: Triangle Splatting+ and Triangle Splatting run on the Grid** (own envs `.envs/tsplus`, `.envs/ts`;
+  builds as CPU jobs). Garden, one L40S:
+  - TS reproduces its paper: PSNR 27.19 vs 27.20; 58.9 min; 4.5M triangles as a soup.
+  - TS+: PSNR 25.14 (paper's 360 average 25.21); 33.7 min; 2.2M vertices, 0.97M triangles, only 1.32 triangles per
+    vertex, so far from a connected surface.
+  - TS+ starts from all faces of the Delaunay tetrahedra of the SfM points, splits triangles 1-to-4 (iterations 500
+    to 13000), prunes every 500 from 4000, plus a hard-coded final clean-up (report section 6).
 - **Found:** on the Grid's glibc 2.17, a process that imported torch before open3d segfaulted at exit. Fixed:
   photo2mesh imports open3d first; a regression test guards it.
 
@@ -162,12 +168,15 @@ Dense output is the default since 15 Nov (1M points). "Recall all" = share of th
 ## Next 3 steps
 1. Once the data is copied: reproduce set B on the Grid (8 views; 12 views over three rings) and compare each shape
    with the 19 Nov Mac numbers.
-2. Triangle Splatting+ and Triangle Splatting on Mip-NeRF 360 garden (own conda envs under third_party/); find where
-   TS+ builds its initial Delaunay mesh and where it densifies and prunes.
+2. A TS+ adapter that starts from a MeshFlow mesh with fixed topology (no densification or pruning; report section 6
+   lists what must be switched off), on one set B shape in NeRF-synthetic format. Confirm the plan with Prof. Zhong.
 3. 20 to 30 views per object on the Grid (no Mac memory limit any more), then ShapeNet (access request pending).
 
 ## Open questions
 - **Merge `grid/setup` into main?** Waiting for Fahad's approval.
+- **TS+ from a MeshFlow mesh:** TS+'s own result has ~1.3 triangles per vertex (isolated triangles), whereas a
+  MeshFlow mesh is connected (~6). Keep the topology fully fixed (only vertex positions, opacities and colours
+  optimised), or allow splits? For Prof. Zhong.
 - **Triangle Splatting "after MeshFlow": how exactly?** Initialise the triangles from the MeshFlow mesh and refine them
   against the photos, or run it on the photos and compare with MeshFlow? To confirm with Prof. Zhong before our shapes.
 - **MeshFlow retraining at ~10K points:** no training code is public. Ask the authors, or write our own loop? Training
