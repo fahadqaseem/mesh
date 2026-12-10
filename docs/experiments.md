@@ -10,8 +10,8 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
        thingi_697228, thingi_77949, start meshes from the TSDF cloud and from clean GT points; one job per shape,
        3 h each, the first run of each is its smoke test. First try (43642793-95, 10 Dec 06:53-07:08): prep fine, all
        12 runs failed at scene load (TS+'s Blender reader vs Pillow 12; fixed at run time in `scripts/tsplus_compat.py`,
-       1d5b96e). Resubmitted 10 Dec 07:13 as 43643044-46 plus report 43643047. Next: report
-       `docs/results/2026-12-10_routeA_tsplus.md` for the 11 Dec meeting.
+       1d5b96e). Resubmitted as 43643044-46 plus report 43643047: done 10 Dec 08:06, report
+       `docs/results/2026-12-10_routeA_tsplus.md` (E2: renders +2.8 / +5.4 dB, mesh scrambled; see entry).
 2. [ ] Shape smoothing term for Route A (Dec 7 decision), after the E1/E2 results.
 3. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
        `docs/meshflow_training_plan.md` (10 Dec, design only). No training yet.
@@ -46,6 +46,19 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-10  routeA_tsplus (Route A: TS+ from the MeshFlow mesh, topology fixed)
+- Command: `slurm/tsplus_routeA.sbatch` per shape (jobs 43643044-46; first try 43642793-95 failed at scene load,
+  Pillow 12, fixed in 1d5b96e); report job 43643047 (`scripts/tsplus_report.py`); `scripts/tsplus_normal_check.py`.
+- Data: thingi_105924 / 697228 / 77949, 12-view three-ring rig, 12 train / 12 held-out GT views; MeshFlow start meshes
+  from the TSDF cloud and from clean GT points (FPS 4,096, seed 0); TS+ fcde03d defaults, 30k iterations,
+  densify / prune / clean-up off; E1 frozen vertices, E2 vertices move.
+- Result: held-out PSNR E1 → E2 20.57 → 23.37 (TSDF start), 22.08 → 27.51 (GT-points start); Chamfer 5.52 → 35.41 and
+  3.16 → 4.24; NC 0.873 → 0.684 and 0.948 → 0.815; 45-47% faces flipped; AR ≥ 10 about 1% → 24-29%; area 7-21x GT.
+  V/T/faces unchanged in 12 / 12 runs; 2.8-4.5 min, about 1 GiB per run. Vertex motion = Adam noise (move 0.97-1.30x
+  the pure-noise reference, neighbour cos about 0); no move toward creases. Metric3D normals fine (cos 0.97-0.98).
+- Takeaway: moving vertices helps the renders but scrambles the mesh. A smoothing term that stops incoherent motion
+  is required before Route A can be judged. Report: `docs/results/2026-12-10_routeA_tsplus.md`.
 
 ### 2026-12-10  runtime_mac_vs_grid (set B runtime, Mac vs Grid; Prof. Zhong's question of 7 Dec)
 Goal: compare the Mac's time for the 24 set B runs (12 shapes x 8 views / 12 views over three rings) with the Grid's.

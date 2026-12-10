@@ -5,16 +5,10 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
 ## Now (10 Dec)
 
 - **Dec 7 decisions recorded** (section below; rows in `docs/decisions.md`).
-- **Task 1, Route A (TS+ from the MeshFlow mesh, faces fixed): implemented; GPU runs queued.**
-  - Adapter: `scripts/tsplus_prep.py`, `tsplus_normals.py`, `tsplus_from_mesh.py`, `tsplus_mesh_eval.py`,
-    `tsplus_report.py`, `slurm/tsplus_routeA.sbatch`.
-  - Checked so far: the CPU parts in a dry run on fake TS+ output; the GPU runner by reading it against the TS+ source.
-  - **First try failed, fixed:** jobs 43642793-95 got GPUs early (06:53-07:08); the start meshes and normals were
-    made, but all 12 runs stopped at scene load. TS+'s Blender reader builds images with `dtype=np.byte`, which
-    Pillow 12 rejects. Fixed at run time (`scripts/tsplus_compat.py`; third_party untouched), checked on a CPU node.
-  - **Jobs now:** one per shape, 43643044 (thingi_105924), 43643045 (thingi_697228) and 43643046 (thingi_77949),
-    3 h each, plus report job 43643047; pending on galhp resources (10 Dec 07:15).
-  - Report: `docs/results/2026-12-10_routeA_tsplus.md`.
+- **Task 1, Route A: done** (`docs/results/2026-12-10_routeA_tsplus.md`, 6 figures). E2 (vertices move) improves
+  held-out PSNR by 2.8 dB (TSDF start) and 5.4 dB (GT-points start) over E1. But it scrambles the mesh: 45-47% flipped
+  faces, slivers, surface folded 7-21x, Chamfer worse. The vertex motion is Adam noise at TS+'s default vertex
+  learning rate. Metric3D normals are fine. Next: the shape smoothing term (options (a)-(c) in the report).
 - **Task 2:** `docs/meshflow_training_plan.md` (design only). N is a config value, not a weight shape. Fine-tune in
   stages: about 120 GPU-hours for 4K and 10K, about 250-300 with 20K+.
 - **Task 3:** set B took about 15 min on both the Mac and the Grid; the earlier "14 min" is corrected
@@ -52,7 +46,8 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
 
 ## Open questions
 
-- **For Prof. Zhong, Route A:**
+- **For Prof. Zhong, Route A:** which smoothing term (report: Laplacian on the displacement, normal-only motion,
+    or umbrella Laplacian);
   - normal supervision: Metric3D normals kept for now, TS+'s default;
   - the success criterion: the report gives both Chamfer at equal V and F, and held-out PSNR.
 - **For Prof. Zhong, MeshFlow retraining** (`docs/meshflow_training_plan.md` section 7):
