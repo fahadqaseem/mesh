@@ -6,20 +6,19 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 Plan of 10 Dec (Fahad; `docs/decisions.md`, 2026-12-10):
 1. [x] **Step 1, rig: 24 views (3 rings x 8 at 50, 20 and -10 degrees)**, by the rule fixed before the table (rigs
        entry, `docs/results/2026-12-10_rigs.md`). Flagged: 24 views are not better than 12 on Chamfer.
-2. [ ] **Step 2, Route A variants on the 24-view rig:** thingi_105924, thingi_697228, thingi_77949 and thingi_105924
-       with hard-edged colour patches, x 2 start meshes x 12 variants (E1, E1bg, E2, E2bg, E2bgslow, (a) x 2, (b),
-       (c) x 2, Large Steps x 2) = 96 runs. Submitted 10 Dec: prep 43643774, runs 43643775 (8 at a time; 30
-       done; 16 more 4 per GPU as 43643898 when only one GPU was free; the last 50 through a queue, 43644147),
-       report 43643776 (CPU) -> `docs/results/2026-12-10_routeA2.md`. Then: interpretation, before/after figure of
-       the best variant, log entry.
-3. [ ] **Step 3, ShapeNet:** 5 objects from different categories with the 24-view rig, pipeline, then E1 and the best
-       step 2 variant (the main before/after figure). Waits for Fahad's Hugging Face access (403 on 10 Dec).
-       Ready, two commands:
+2. [x] **Step 2, Route A variants on the 24-view rig: best by the fixed rule = (c) umbrella Laplacian of V, kappa 0.5
+       (c5).** 96 runs (routeA2 entry, `docs/results/2026-12-10_routeA2.md`): held-out PSNR +4.72 dB over the frozen
+       run with the same background (6 of 6 runs), Chamfer x0.87, 3.2% of the faces flipped. a5 is a close second
+       and is better on the object (6 of 6 runs), so step 3 runs both.
+3. [ ] **Step 3, ShapeNet:** 5 objects from different categories with the 24-view rig, pipeline, then E1, E1bg, c5
+       and a5; the main before/after figure shows c5. Waits for Fahad's Hugging Face access (still 403 at 15:05,
+       10 Dec). Ready, two commands:
        - `sbatch slurm/shapenet_prep.sbatch` (CPU): downloads the candidate synsets (decisions.md, 10 Dec; about
          2.3 GB), screens them (`scripts/shapenet_screen.py`), renders the 5 picks with the 24-view rig and the
          held-out views (`prep_dataset.py --ids pick.txt`);
-       - then `bash slurm/step3_submit.sh` (GPU): pipeline (`rigs.sbatch`, v24), Route A with E1, E1bg and step 2's
-         best variant, report `docs/results/<date>_routeA_shapenet.md` (`DRY=1` prints the jobs first).
+       - then `bash slurm/step3_submit.sh` (GPU): pipeline (`rigs.sbatch`, v24), Route A with E1, E1bg, step 2's
+         best variant (c5) and a5 (`EXTRA`), report `docs/results/<date>_routeA_shapenet.md` (`DRY=1` prints the
+         jobs first).
 Earlier items still open:
 4. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
        `docs/meshflow_training_plan.md` (design only; evaluation objects excluded from every training split). No
@@ -29,6 +28,11 @@ Earlier items still open:
 7. [ ] Unseen surface (the rig never sees the underside): views from below.
 8. [ ] TSDF threshold that grows with the number of views (rigs entry: outliers 13.7% at 8 views, 27.1% at 30, with
        `min_views: 1`). Not tried: it would change the pipeline under the rig comparison.
+9. [ ] Route A smoothing that leaves sliding along the surface free and smooths only the normal direction. Step 2:
+       free vertices move edges onto colour boundaries, and every smoothing option tested stops that. Not started;
+       for Fahad (status.md, open questions).
+10. [ ] Route A mesh clean-up before export: c5 collapses floaters into faces with almost no area, which stay in the
+       mesh (fixed faces). Drop degenerate faces and tiny pieces. Not started.
 Done 10 Dec: first Route A (E1 / E2, `docs/results/2026-12-10_routeA_tsplus.md`); the shape smoothing term (Dec 7
 decision) is now part of step 2.
 Done 10 Dec: Mac vs Grid runtime of set B (Prof. Zhong's question), `docs/results/2026-12-10_mac_vs_grid_runtime.md`.
@@ -57,6 +61,72 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-10  routeA2 (step 2 of the plan of 10 Dec: Route A variants on the 24-view rig)
+- Goal: every option of the plan on the same set B shapes, with the 24-view rig and both start meshes, plus one shape
+  with hard-edged colour patches. Same metrics as before, plus held-out PSNR over iterations. The best variant comes
+  from a rule fixed before the runs (status.md, 10 Dec).
+- Command: `slurm/routeA2_submit.sh`, with RIG=v24, TOKENS="105924 697228 77949 105924p" and 12 VARIANTS.
+  - Prep: 43643774.
+  - Runs 0-29: 43643775, 8 at a time.
+  - Runs 30-45: 43643898, 4 per GPU (`slurm/routeA2_packed.sbatch`), when only one GPU was free.
+  - Runs 46-95: 43644147, through a queue (`slurm/routeA2_queue.sbatch`), 4 per GPU on whichever GPUs came free
+    (one L40S, two H200).
+  - Report: 43643776 (CPU), rerun as 43644904 with the two additions below. Output:
+    `docs/results/2026-12-10_routeA2.md` and `outputs/routeA2_summary.json`.
+  - Report checks on the first runs: 43643807 (held-out error split at the true silhouette) and 43643825 (in-surface
+    colour-boundary test, with the procedural runs as control).
+  - Flip location: `scripts/flip_location.py` -> `outputs/routeA2_flip_location_{tsdf,gtref}.txt`.
+- Data:
+  - Shapes: thingi_105924, thingi_697228 and thingi_77949 with the procedural texture, plus thingi_105924 re-rendered
+    with hard-edged colour patches.
+  - Views: 24 training views (`data/scenes_r24`) and 8 held-out views (`data/scenes_heldout`), which no run trains on.
+  - Start meshes: MeshFlow (seed 0) on an FPS pick of 4,096 points, either of the 24-view TSDF cloud (the pipeline)
+    or of clean GT samples (reference).
+- Config: TS+ from the start mesh, faces fixed, 30k iterations. Variants: E1, E1bg, E2, E2bg, E2bgslow, (a) and (c)
+  at kappa 0.05 and 0.5, (b), and Large Steps at lr 3e-2 and 3e-3 (set-up table in the report). All 96 runs were
+  evaluated; none failed.
+- Result, mean over the 6 procedural runs. Gain = held-out PSNR minus that of the frozen run with the same background.
+  Chamfer is after / before.
+
+  | variant | held-out PSNR | gain over frozen | PSNR on the object | error outside the object % | Chamfer after / before | flipped % | area / start |
+  |---|---|---|---|---|---|---|---|
+  | E1 (frozen) | 26.48 | 0.00 | 22.86 | 24 | 1.000 | 0.0 | 1.00 |
+  | E1bg (frozen, random bg) | 23.18 | 0.00 | 24.87 | 68 | 1.000 | 0.0 | 1.00 |
+  | E2 | 30.46 | 3.98 | 25.98 | 8 | 4.118 | 44.1 | 14.40 |
+  | E2bg | 31.52 | 8.34 | 27.14 | 11 | 1.049 | 43.9 | 6.13 |
+  | E2bgslow | 28.30 | 5.12 | 26.92 | 49 | 0.887 | 36.4 | 3.41 |
+  | a05 | 25.46 | 2.29 | 26.97 | 69 | 0.947 | 0.0 | 1.01 |
+  | a5 | 26.67 | 3.50 | 27.16 | 64 | 0.929 | 0.6 | 1.03 |
+  | b | 24.65 | 1.48 | 26.81 | 75 | 1.166 | 1.3 | 2.11 |
+  | c05 | 26.18 | 3.00 | 24.34 | 47 | 0.932 | 2.8 | 0.80 |
+  | **c5 (best)** | **27.89** | **4.72** | 26.89 | 55 | 0.870 | 3.2 | 0.90 |
+  | ls3e2 | 27.28 | 4.11 | 24.62 | 40 | 1.374 | 20.9 | 2.33 |
+  | ls3e3 | 26.89 | 3.72 | 25.70 | 56 | 1.253 | 0.6 | 1.12 |
+
+- Best by the rule: c5. Valid: a05, a5, c05 and c5.
+  - a5 is ahead of c5 on the object in 6 of 6 runs (by 0.27 dB), and flips fewer faces.
+  - c5 wins on the whole image from the TSDF starts, by collapsing the start mesh's floaters (their area goes to
+    x0.00-0.43; about half of their faces flip as they shrink). Weighted by area, 0.1-2.3% of c5's surface is flipped.
+- E1 vs E1bg: E1's white background hides the leftover triangles. E1 is 3.3 dB higher than E1bg on the whole image,
+  but 2.0 dB lower on the object (6 of 6 runs).
+- Colour patches:
+  - With free vertices (E2, E2bg), mesh edges move onto the colour boundaries. Patch minus control is +0.08 to +0.11 of
+    the edge length, and +0.06 to +0.09 counting only edges that no flipped face touches.
+  - Every smoothing option removes the effect (within ±0.004).
+- Report additions after the first report:
+  - The colour-boundary test also gives the on-boundary share over the edges that no flipped face touches
+    (`colour_boundary_check.py`, `tsplus_mesh_eval.edge_samples(return_edges=True)`, `tests/test_colour_boundary.py`).
+  - The Chamfer-over-iterations table counts the runs that never get below their start. The old median iteration of
+    750 for E2 mixed 0 (those runs) with 1,500 (the others).
+- Takeaway:
+  - Vertex motion helps the render: +2.0-2.3 dB on the object, with or without smoothing.
+  - The mesh needs a smoothing term to stay valid. But the terms that stop the folding also stop edges from sliding
+    onto colour boundaries.
+  - From the clean starts no variant improves the geometry. From the pipeline's TSDF starts, c5 and a5 do (x0.73 and
+    x0.84).
+- Next: step 3 on ShapeNet, with E1, E1bg, c5 and a5, once access arrives. Not tried: smoothing only the normal
+  direction, so that vertices can still slide along the surface.
 
 ### 2026-12-10  shapenet_screen (step 3 prep while ShapeNet access is pending; stand-in checks only)
 - Goal: pick step 3's 5 ShapeNet objects by the plan's criteria as soon as access arrives:
