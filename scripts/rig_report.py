@@ -125,6 +125,7 @@ COLS = [  # (label, getter, decimals, lower is better)
     ("MeshFlow start mesh: boundary edges", lambda r: (r.get("meshflow") or {}).get("boundary_edges"), 0, True),
     ("MeshFlow start mesh: Chamfer", lambda r: (r.get("meshflow") or {}).get("CD"), 2, True),
     ("VGGT inference (s)", lambda r: r.get("vggt_infer_s"), 2, True),
+    ("VGGT inference / 8 views (same GPU)", lambda r: r.get("vggt_infer_rel8"), 2, True),
     ("VGGT checkpoint load (s)", lambda r: r.get("vggt_load_s"), 1, True),
     ("VGGT GPU peak allocated (GB)", lambda r: r.get("vggt_gpu_peak_allocated_gb"), 1, True),
 ]
@@ -141,6 +142,11 @@ def main() -> None:
     for (s, v), r in R.items():
         print(f"[rig_report] {s} {v}: " + ("missing" if r is None else
               f"CD {r['CD']:.2f} unobserved {100 * r['unobserved']:.1f}%"), flush=True)
+    for (s, v), r in R.items():                    # one array task per shape: all its rigs ran on the same GPU
+        base = R.get((s, "v8"))
+        if r and base and r.get("vggt_infer_s") and base.get("vggt_infer_s"):
+            r["vggt_infer_rel8"] = r["vggt_infer_s"] / base["vggt_infer_s"]
+    devices = sorted({r.get("vggt_device_name") or "not recorded" for r in R.values() if r})
     chk = render_check(shapes)
     Path("outputs/rig_report.json").write_text(json.dumps({"|".join(k): v for k, v in R.items()} | {"render_check": chk}, indent=1))
 
@@ -155,6 +161,18 @@ def main() -> None:
     for v, (_, _, lbl) in RIGS.items():
         rs = [R[(s, v)] for s in shapes if R[(s, v)]]
         L.append(f"| {lbl} ({len(rs)}) | " + " | ".join(ms([g(r) for r in rs], d) for _, g, d, _ in COLS) + " |")
+    if len(devices) > 1:                           # time depends on the GPU the shape's task got
+        L += ["", "VGGT inference time (s) by GPU (the table above mixes them; the ratio to 8 views does not):", "",
+              "| rig | " + " | ".join(f"{d} (shapes)" for d in devices) + " |", "|---|" + "---|" * len(devices)]
+        for v, (_, _, lbl) in RIGS.items():
+            cells = []
+            for d in devices:
+                x = [R[(s, v)].get("vggt_infer_s") for s in shapes
+                     if R[(s, v)] and (R[(s, v)].get("vggt_device_name") or "not recorded") == d]
+                cells.append(f"{ms(x, 2)} ({len(x)})")
+            L.append(f"| {lbl} | " + " | ".join(cells) + " |")
+    else:
+        L += ["", f"GPU: {devices[0] if devices else '-'} for every run."]
     L += ["", f"Shapes better than at 12 views (of those with both runs):", "",
           "| rig | " + " | ".join(c[0] for c in COLS[:10]) + " |", "|---|" + "---|" * 10]
     for v in ("v8", "v24", "v30"):

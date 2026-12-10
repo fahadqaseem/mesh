@@ -95,7 +95,8 @@ def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_si
     LAST_STATS.clear()
     LAST_STATS.update(n_views=len(image_paths), load_s=t1 - t0, infer_s=time.time() - t1,
                       gpu_peak_allocated_gb=torch.cuda.max_memory_allocated() / 1e9 if cuda else None,
-                      gpu_peak_reserved_gb=torch.cuda.max_memory_reserved() / 1e9 if cuda else None)
+                      gpu_peak_reserved_gb=torch.cuda.max_memory_reserved() / 1e9 if cuda else None,
+                      device_name=torch.cuda.get_device_name(torch.device(device)) if cuda else device)
 
     extrinsic, intrinsic = pose_encoding_to_extri_intri(pred["pose_enc"], images.shape[-2:])
     extrinsic, intrinsic = extrinsic[0].float().cpu().numpy(), intrinsic[0].float().cpu().numpy()
