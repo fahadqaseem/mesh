@@ -50,6 +50,10 @@ esac
 
 shape_vars() {   # $1 = token -> s, SC, HELD, IMG, TEX, RUNP (pipeline run), D (Route A folder)
   local i=$1
+  if [[ $i == *_* ]]; then             # a scene name (step 3: shapenet_<synset>_<id>, own materials)
+    s=$i; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s; IMG=images_tex; TEX=original; RUNP=${s}_$RIG; D=$OUTROOT/$s
+    return
+  fi
   s=thingi_${i%p}; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s
   if [ "${i: -1}" = p ]; then IMG=images_patch; TEX=patches; RUNP=${s}_patch_$RIG; D=$OUTROOT/${s}_patch
   else IMG=images_tex; TEX=procedural; RUNP=${s}_$RIG; D=$OUTROOT/$s; fi
@@ -130,12 +134,13 @@ run)
   ;;
 report)
   for t in "${TOKENS[@]}"; do      # in-surface colour-boundary test: patch runs and their procedural control
-    if [ "${t: -1}" = p ]; then
+    if [ "${t: -1}" = p ] && [[ $t != *_* ]]; then
       python scripts/colour_boundary_check.py --runs $OUTROOT/thingi_${t%p}_patch/*_* $OUTROOT/thingi_${t%p}/*_* \
         || echo "[report] colour_boundary_check failed; the patch table will lack the in-surface numbers"
     fi
   done
-  python scripts/routeA2_report.py --root $OUTROOT --rig $RIG --tokens "${TOKENS[*]}" --variants "${VARIANTS[*]}"
+  python scripts/routeA2_report.py --root $OUTROOT --rig $RIG --tokens "${TOKENS[*]}" --variants "${VARIANTS[*]}" \
+    ${REPORT_ARGS:-}                   # e.g. REPORT_ARGS="--name routeA_shapenet --date ... --title ..." (step 3)
   ;;
 esac
 echo "[job] done $(date -Is)"

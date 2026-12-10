@@ -236,7 +236,7 @@ def main() -> None:
     ap.add_argument("--run", required=True)
     ap.add_argument("--init", required=True)
     ap.add_argument("--scene", required=True)
-    ap.add_argument("--texture", choices=["procedural", "patches"], default="procedural",
+    ap.add_argument("--texture", choices=["procedural", "patches", "original"], default="procedural",
                     help="texture of the photos: picks the colour-change test")
     ap.add_argument("--patch-cells", type=int, default=24)
     args = ap.parse_args()

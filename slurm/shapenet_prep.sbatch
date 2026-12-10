@@ -57,6 +57,9 @@ if [[ $STAGES == *render* ]]; then
   $PY scripts/prep_dataset.py --dataset shapenet --root $RAW --ids $PICK --scenes $SCHELD --exclusion-list $EXCL --list-file $LIST \
       --render-args "--preset grid --masks --n 4 --elevations 35,5 --azimuth-offset 10" \
       || { echo "[render] FAILED"; exit 1; }
+  SCN=${SCN:-data/scenes}          # point scoring (equal_count.py, conf_report.py) reads <SCN>/<scene>/gt_normalized.ply
+  mkdir -p $SCN
+  for n in $(cut -f1 $LIST); do [ -e $SCN/$n ] || ln -s "$PWD/$SC24/$n" $SCN/$n; done
   echo "[render] scenes: $(cut -f1 $LIST | tr '\n' ' ')"
 fi
 echo "[job] done $(date -Is)"

@@ -19,6 +19,7 @@
 source slurm/common.sh
 SHAPES=(${SHAPES:-$(cat configs/step5_shapes.txt)})
 i=${SHAPES[$SLURM_ARRAY_TASK_ID]}; s=thingi_$i
+[[ $i == *_* ]] && s=$i                # a scene name (step 3: shapenet_<synset>_<id>; RIGS=v24)
 for v in ${RIGS:-v8 v12 v24 v30}; do
   case $v in
     v8)  SC=data/scenes_r24/$s; IDS="0,2,4,6,9,11,13,15" ;;

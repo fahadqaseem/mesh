@@ -62,6 +62,8 @@ FAMILY_COLOUR = {"E1": "#257de0", "E2": "#f47230", "E2bg": "#00b894", "E2bgslow"
 
 def token_dir(root: Path, tok: str) -> tuple[str, Path, bool]:
     """(shape, folder, patch texture?) of a shape token such as 105924 or 105924p."""
+    if "_" in tok:                                   # a scene name, e.g. shapenet_<synset>_<id> (step 3)
+        return tok, root / tok, False
     s = f"thingi_{tok.rstrip('p')}"
     patch = tok.endswith("p")
     return s, root / (f"{s}_patch" if patch else s), patch
@@ -164,7 +166,7 @@ def mean(rows: list[dict], k: str) -> float | None:
 
 def best_variant(R: dict, tokens: list[str], variants: list[str]) -> tuple[str | None, list[str]]:
     """The rule of the module docstring, on the procedural-texture shapes; also the valid variants."""
-    proc = [t for t in tokens if not t.endswith("p")]
+    proc = [t for t in tokens if not (t.endswith("p") and "_" not in t)]
     valid, best, best_psnr = [], None, -np.inf
     for v in variants:
         if v in FROZEN:
@@ -181,8 +183,8 @@ def best_variant(R: dict, tokens: list[str], variants: list[str]) -> tuple[str |
 
 
 def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
-    proc = [t for t in tokens if not t.endswith("p")]
-    patch = [t for t in tokens if t.endswith("p")]
+    proc = [t for t in tokens if not (t.endswith("p") and "_" not in t)]
+    patch = [t for t in tokens if t.endswith("p") and "_" not in t]
     L = []
     hdr = ("| variant | n | held-out PSNR | gain over frozen | PSNR on the object | error outside the object % | SSIM | "
            "LPIPS | Chamfer after / before | F1@0.01 after | "
@@ -316,7 +318,7 @@ def curves_figure(R: dict, tokens: list[str], variants: list[str], out: Path) ->
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    proc = [t for t in tokens if not t.endswith("p")]
+    proc = [t for t in tokens if not (t.endswith("p") and "_" not in t)]
 
     def mean_curve(v: str, key: str) -> tuple[np.ndarray, np.ndarray] | None:
         src = "geo_curve" if key == "CD" else "curve"
@@ -447,11 +449,16 @@ def main() -> None:
     ap.add_argument("--rig", required=True)
     ap.add_argument("--tokens", default="105924 697228 77949 105924p")
     ap.add_argument("--variants", default=" ".join(VARIANTS))
-    ap.add_argument("--out", default=f"docs/results/{DATE}_routeA2.md")
+    ap.add_argument("--name", default="routeA2", help="file stem of the report, figures and summary")
+    ap.add_argument("--date", default=DATE, help="date in the report's title and file names")
+    ap.add_argument("--title", default="", help="report title (default: Route A again: variants on the <rig> rig)")
+    ap.add_argument("--out", default="", help="default docs/results/<date>_<name>.md")
     ap.add_argument("--no-figures", action="store_true")
     ap.add_argument("--figdir", default="docs/results/figures")
-    ap.add_argument("--summary", default="outputs/routeA2_summary.json")
+    ap.add_argument("--summary", default="", help="default outputs/<name>_summary.json")
     args = ap.parse_args()
+    args.out = args.out or f"docs/results/{args.date}_{args.name}.md"
+    args.summary = args.summary or f"outputs/{args.name}_summary.json"
     root, tokens, variants = Path(args.root), args.tokens.split(), args.variants.split()
     R = load(root, tokens, variants)
     best, valid = best_variant(R, tokens, variants)
@@ -459,11 +466,11 @@ def main() -> None:
     print(f"[routeA2_report] {len(R)} of {n_exp} runs; valid {valid}; best {best}")
     figs = Path(args.figdir)
     figs.mkdir(parents=True, exist_ok=True)
-    L = [f"# Route A again: variants on the {args.rig} rig ({DATE})", "", "<!-- interp -->", "<!-- /interp -->", "",
+    L = [f"# {args.title or f'Route A again: variants on the {args.rig} rig'} ({args.date})", "", "<!-- interp -->", "<!-- /interp -->", "",
          "## Set-up", "",
          f"Triangle Splatting+ started from the MeshFlow mesh, faces fixed (as in `{DATE}_routeA_tsplus.md`), now on the "
          f"{args.rig} rig chosen in step 1 (`{DATE}_rigs.md`), tested on 8 held-out views no run trains on. Shapes: "
-         + ", ".join(f"thingi_{t.rstrip('p')}{' re-rendered with hard-edged colour patches' if t.endswith('p') else ''}"
+         + ", ".join(token_dir(root, t)[0] + (" re-rendered with hard-edged colour patches" if token_dir(root, t)[2] else "")
                      for t in tokens) +
          "; start meshes: MeshFlow (seed 0) on an FPS pick of 4,096 points of the rig's TSDF cloud (pipeline) or of "
          "clean GT samples (reference); colours from the TSDF cloud. 30k iterations, TS+ defaults otherwise "
@@ -492,11 +499,11 @@ def main() -> None:
          "## Tables", ""]
     L += tables(R, tokens, variants)
     if not args.no_figures and R:
-        cf = figs / f"{DATE}_routeA2_curves.png"
+        cf = figs / f"{args.date}_{args.name}_curves.png"
         curves_figure(R, tokens, variants, cf)
         L += ["", "## Figures", "", f"![held-out PSNR over iterations](figures/{cf.name})", ""]
         if best:
-            bf = figs / f"{DATE}_routeA2_before_after.jpg"
+            bf = figs / f"{args.date}_{args.name}_before_after.jpg"
             before_after(root, R, tokens, best, bf)
             L += [f"![before / after, best variant](figures/{bf.name})", ""]
     Path(args.summary).write_text(json.dumps(
