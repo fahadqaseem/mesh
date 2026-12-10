@@ -1,6 +1,81 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: 2026-12-10.
+Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10. Next meeting: Fri 11 Dec, 1 pm.
+
+## Now (10 Dec)
+
+- **Dec 7 decisions recorded** (section below; rows in `docs/decisions.md`).
+- **Task 1, Route A (TS+ from the MeshFlow mesh, faces fixed): implemented; GPU runs queued.**
+  - Adapter: `scripts/tsplus_prep.py`, `tsplus_normals.py`, `tsplus_from_mesh.py`, `tsplus_mesh_eval.py`,
+    `tsplus_report.py`, `slurm/tsplus_routeA.sbatch`.
+  - Checked so far: the CPU parts in a dry run on fake TS+ output; the GPU runner by reading it against the TS+ source.
+  - **Jobs:** one per shape, 43642793 (thingi_105924), 43642794 (thingi_697228) and 43642795 (thingi_77949), 3 h each,
+    plus report job 43642796.
+  - **Queue:** galhp is full (one node down, about 13 higher-priority jobs of another user ahead). Expected start:
+    this evening; the scheduler gives no estimate.
+  - Report: `docs/results/2026-12-10_routeA_tsplus.md`.
+- **Task 2:** `docs/meshflow_training_plan.md` (design only). N is a config value, not a weight shape. Fine-tune in
+  stages: about 120 GPU-hours for 4K and 10K, about 250-300 with 20K+.
+- **Task 3:** set B took about 15 min on both the Mac and the Grid; the earlier "14 min" is corrected
+  (`docs/results/2026-12-10_mac_vs_grid_runtime.md`).
+- **Git:** the commits since 4f5cd26 are local only. `git push` waits on VS Code's GitHub credential prompt, and the
+  VS Code client is disconnected.
+
+## What works
+
+- **Whole pipeline on the Grid:** render → VGGT → TSDF → alignment → points vs GT → MeshFlow → protocol v1. Set B
+  reproduces the Mac (6 Dec).
+- **Slurm on galhp (L40S) and mdtp (CPU)**, with the envs `.envs/p2m`, `.envs/tsplus`, `.envs/ts`.
+- **Triangle Splatting and Triangle Splatting+ on the Grid:** garden PSNR 27.19 and 25.14.
+- **Route A adapter:**
+  - Blender-format scene with the GT cameras: 12 training views, 12 held out.
+  - Metric3D normals made as TS+ makes them.
+  - Start mesh loaded into TS+, with pruning and the final clean-up blocked; V, T and faces asserted unchanged.
+  - Evaluation: protocol v1 before and after, displacement, flips, aspect ratio, valence, creases and colour gradient.
+  - Report figures from a numpy renderer.
+  - 54 tests pass (46 + 8 new for `mesh_stats` and `viz`).
+
+## Blocked
+
+- **Pushing to GitHub** needs VS Code connected (its credential helper), or Fahad pushing from a terminal with
+  credentials.
+- **Route A numbers** wait for a free L40S on galhp.
+
+## Next 3 steps
+
+1. **Route A results:** report and interpretation. E1 vs E2 on held-out PSNR, Chamfer at equal V and F, triangle
+   quality, and whether edges move toward creases or colour changes.
+2. **Shape smoothing term (Dec 7):** design it from E2's triangle quality (flips, aspect ratio).
+3. **MeshFlow S0 probe:** released weights at 10K and 20K tokens on set B, inference only, about 1 GPU-hour, once Prof.
+   Zhong agrees with the plan. ShapeNet prep when access arrives.
+
+## Open questions
+
+- **For Prof. Zhong, Route A:**
+  - normal supervision: Metric3D normals kept for now, TS+'s default;
+  - the success criterion: the report gives both Chamfer at equal V and F, and held-out PSNR.
+- **For Prof. Zhong, MeshFlow retraining** (`docs/meshflow_training_plan.md` section 7):
+  - targets: the meshes as modelled, or remeshed at a budget;
+  - ShapeNet only, or add Objaverse;
+  - how many L40S, or wait for the lab workstation;
+  - what "flexible input resolution" means: input points tied to the vertex budget, or the full dense cloud read
+    independently of it.
+- **Low priority:** replace the hard `min_part` 1% small-component cut with something smoother? It causes the one
+  Grid/Mac difference above 0.1.
+
+## Current numbers (points vs GT, protocol v1, mean ± std over shapes, dev shape excluded)
+Dense output is the default since 15 Nov (1M points). "Recall all" = share of the GT surface within tau of any point.
+| points stage | set | Chamfer | F1@0.01 | F1@0.02 | recall all @0.01 | recall all @0.02 | NC | coverage | #points |
+|---|---|---|---|---|---|---|---|---|---|
+| TSDF + gap fill, 1M base (best) | B (12) | 5.31 ± 1.54 | 0.466 | 0.732 | 0.550 | 0.827 | 0.808 | 85% | 1.10M |
+| TSDF, 1M (default) | B (12) | 5.59 ± 1.80 | 0.469 | 0.708 | 0.485 | 0.682 | 0.809 | 77% | 1M |
+| TSDF, 200k (previous default) | B (12) | 5.61 ± 1.79 | 0.469 | 0.708 | 0.473 | 0.677 | 0.809 | 76% | 200k |
+| TSDF + gap fill, 1M base (best) | A (7) | 5.39 ± 1.74 | 0.510 | 0.763 | 0.578 | 0.830 | 0.800 | 84% | 1.06M |
+| TSDF, 1M (default) | A (7) | 5.56 ± 1.91 | 0.516 | 0.751 | 0.532 | 0.735 | 0.801 | 77% | 1M |
+| Gaussian kernels | B (12) | 5.80 ± 1.39 | 0.393 | 0.680 | 0.534 | 0.770 | 0.761 | 80% | 200k |
+| filtered points (v2) | B (12) | 8.37 ± 3.03 | 0.379 | 0.560 | - | - | 0.810 | 43% | 186k |
+- Secondary, MeshFlow on TSDF points (seed 42): set B Chamfer 6.24, F1@0.02 0.598, #V 933 (MeshFlow keeps a random 4,096
+  either way, so 1M vs 200k does not change its input distribution); upper bound on clean GT points 2.93 / 0.979 / 265.
 
 ## Dec 7 decisions (Prof. Zhong; recorded 10 Dec, rows in `docs/decisions.md`)
 - **Route A first:** the MeshFlow mesh is the start of Triangle Splatting+, with densification, periodic pruning and the
@@ -32,22 +107,6 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-10.
 - **Found and fixed:** on glibc 2.17, open3d loaded after torch or trimesh segfaults at exit. photo2mesh and the env's
   sitecustomize load open3d first; regression tests guard both orders.
 
-## Blocked
-- Nothing. (Lab GPU from January; until then all GPU work is Slurm jobs on the Grid.)
-
-## Next 3 steps
-1. Route A on 3 set B shapes (thingi_105924 flat, thingi_697228 curved, thingi_77949 colour detail): adapter
-   implemented, runs E1 / E2 queued on the Grid (10 Dec), report for the next meeting.
-2. Shape smoothing term for Route A (Dec 7 decision); `docs/meshflow_training_plan.md` (MeshFlow retraining, design).
-3. ShapeNet with 20 to 30 views on the Grid (Dec 7 decision): prep once Fahad has access.
-
-## Open questions
-- Prof. Zhong, left over from the TS+ design questions (the others were answered on Dec 7): normal supervision
-  (Metric3D monocular normals kept for now, TS+'s default) and the success criterion (Route A reports both Chamfer at
-  equal V and F and held-out PSNR).
-- Is the hard `min_part` 1% small-component cut worth replacing with something smoother (it causes the one Grid/Mac
-  difference above 0.1)? Low priority.
-
 ## Nov 20 decisions (Prof. Zhong, meeting of Fri 20 Nov; recorded 2 Dec)
 - **Core pipeline, no 3DGS before the mesher:** photos -> VGGT -> TSDF -> dense points -> MeshFlow / HD-PEA.
 - **Gaussians in the points stage only if surface-constrained:** Gaussian Surfels (Dai et al. 2024), not free 3DGS.
@@ -59,7 +118,7 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-10.
 - **Compute:** Triangle Splatting is not blocked. Until January, GPU work runs on the Wayne State Grid (NVIDIA GPUs);
   lab GPU access comes in January. Grid setup: `docs/grid_triangle_splatting.md`.
 
-## Latest
+## Earlier blocks (newest first; history, not the current state)
 - **Prof. Zhong's questions of 20 Nov, `docs/results/2026-12-01_zhong_answers.md`:**
   1. Renders of MeshFlow on clean GT points vs GT vs TSDF input (12 set B shapes). Chamfer is on 5k surface samples
      (`protocol.py:64`), not vertices; 2.93 = 2.37 sampling floor + 0.56; exact surface distance 0.65% each way; on
@@ -158,27 +217,3 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-10.
   32^3, and its vertex count comes from generation (no QEM).
 - **Dataset prep** (`scripts/prep_dataset.py`, ShapeNetCore v2 and Toys4K): written and tested on stand-in files; the
   real datasets are gated (see Blocked).
-
-## What works
-- Render -> VGGT (8 views) -> TSDF fusion -> camera alignment -> points scored vs GT -> MeshFlow -> protocol v1, all on
-  the Mac under the memory rules. Points sources: TSDF (default), filtered (v2), Gaussian centres, Gaussian kernels, TSDF + kernel gap fill.
-- TSDF stage standalone from a saved raw depth file (`scripts/tsdf_points.py`), with timing and peak memory.
-- Wayne State Grid (6 Dec): env, checkpoints, VGGT and MeshFlow on an L40S (smoke test). No project data there yet.
-- GPU work (Triangle Splatting; later MeshFlow retraining) runs on the Grid until January, then the lab GPU.
-  Garden demo guide: `docs/grid_triangle_splatting.md` (written 2 Dec, not run yet; Grid facts are now known, see the
-  6 Dec report).
-- Queue tooling (`scripts/overnight.sh`; disk and memory thresholds via MIN_DISK_GB / MIN_MEM_PCT). 42 tests pass.
-
-## Current numbers (points vs GT, protocol v1, mean ± std over shapes, dev shape excluded)
-Dense output is the default since 15 Nov (1M points). "Recall all" = share of the GT surface within tau of any point.
-| points stage | set | Chamfer | F1@0.01 | F1@0.02 | recall all @0.01 | recall all @0.02 | NC | coverage | #points |
-|---|---|---|---|---|---|---|---|---|---|
-| TSDF + gap fill, 1M base (best) | B (12) | 5.31 ± 1.54 | 0.466 | 0.732 | 0.550 | 0.827 | 0.808 | 85% | 1.10M |
-| TSDF, 1M (default) | B (12) | 5.59 ± 1.80 | 0.469 | 0.708 | 0.485 | 0.682 | 0.809 | 77% | 1M |
-| TSDF, 200k (previous default) | B (12) | 5.61 ± 1.79 | 0.469 | 0.708 | 0.473 | 0.677 | 0.809 | 76% | 200k |
-| TSDF + gap fill, 1M base (best) | A (7) | 5.39 ± 1.74 | 0.510 | 0.763 | 0.578 | 0.830 | 0.800 | 84% | 1.06M |
-| TSDF, 1M (default) | A (7) | 5.56 ± 1.91 | 0.516 | 0.751 | 0.532 | 0.735 | 0.801 | 77% | 1M |
-| Gaussian kernels | B (12) | 5.80 ± 1.39 | 0.393 | 0.680 | 0.534 | 0.770 | 0.761 | 80% | 200k |
-| filtered points (v2) | B (12) | 8.37 ± 3.03 | 0.379 | 0.560 | - | - | 0.810 | 43% | 186k |
-- Secondary, MeshFlow on TSDF points (seed 42): set B Chamfer 6.24, F1@0.02 0.598, #V 933 (MeshFlow keeps a random 4,096
-  either way, so 1M vs 200k does not change its input distribution); upper bound on clean GT points 2.93 / 0.979 / 265.
