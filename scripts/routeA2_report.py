@@ -363,38 +363,41 @@ def curves_figure(R: dict, tokens: list[str], variants: list[str], out: Path) ->
     plt.close(fig)
 
 
-def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, inp: str = "tsdf") -> None:
+def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, inp: str = "tsdf",
+                 label: str = "best variant by the fixed rule") -> None:
     """Per shape two rows: full object and a zoom (window of the largest in-surface move of the best variant).
-    Columns: start mesh | E2 | best variant (flat-shaded, edges drawn) | held-out photo | frozen render (same
-    background as the best variant: E1 or E1bg) | best render."""
+    Columns: start mesh | E2 (left out if not run) | best variant (flat-shaded, edges drawn) | held-out photo | frozen
+    render (same background as the best variant: E1 or E1bg) | best render."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
     base = frozen_base(best)
-    cmp = "E2" if any((t, inp, "E2") in R for t in tokens) else "E2bg"       # TS+ default motion (E2bg in tests)
-    rows = [t for t in tokens if (t, inp, best) in R and (t, inp, cmp) in R and (t, inp, base) in R]
+    # TS+ default motion for contrast (E2bg in tests); no such column if neither ran (step 3: E1, E1bg and the best)
+    cmp = next((c for c in ("E2", "E2bg") if c != best and any((t, inp, c) in R for t in tokens)), None)
+    movers = [cmp, best] if cmp else [best]
+    rows = [t for t in tokens if all((t, inp, v) in R for v in [base] + movers)]
     if not rows:
-        print(f"[routeA2_report] before / after skipped: no shape has {best}, {cmp} and {base} runs")
+        print(f"[routeA2_report] before / after skipped: no shape has {', '.join([base] + movers)} runs")
         return
-    fig, axes = plt.subplots(2 * len(rows), 6, figsize=(17.5, 6.1 * len(rows)))
+    nm = len(movers) + 1                                                    # mesh columns; then photo and 2 renders
+    fig, axes = plt.subplots(2 * len(rows), nm + 3, figsize=(17.5 * (nm + 3) / 6, 6.1 * len(rows)))
     axes = np.atleast_2d(axes)
     size, zs = 1036, 560
     for r, tok in enumerate(rows):
         s, d, patch = token_dir(root, tok)
         scene_dir = d / "scene"
-        runs = {v: d / f"{inp}_{v}" for v in (base, cmp, best)}
+        runs = {v: d / f"{inp}_{v}" for v in [base] + movers}
         k, name = test_view(scene_dir, runs[best])
         c2w = np.array(json.loads((scene_dir / "transforms_test.json").read_text())["frames"][k]["transform_matrix"])
         _, scale = unit_cube_transform(load_mesh(Path(R[(tok, inp, best)]["scene"]) / "gt_normalized.ply"))
         a = np.load(d / f"init_{inp}.npz")
         v0, f = a["vertices"].astype(np.float64), a["faces"]
-        vs = {v: np.load(runs[v] / "tsplus_mesh.npz")["vertices"].astype(np.float64) for v in (cmp, best)}
+        vs = {v: np.load(runs[v] / "tsplus_mesh.npz")["vertices"].astype(np.float64) for v in movers}
         dd = vs[best] - v0
         n0 = vertex_normals(v0, f)
         tang = np.linalg.norm(dd - (dd * n0).sum(1, keepdims=True) * n0, axis=1)
-        wires = [render_mesh(v0, f, c2w, size, wire=True), render_mesh(vs[cmp], f, c2w, size, wire=True),
-                 render_mesh(vs[best], f, c2w, size, wire=True)]
+        wires = [render_mesh(v, f, c2w, size, wire=True) for v in [v0] + [vs[m] for m in movers]]
         img = lambda p: np.asarray(Image.open(p).convert("RGB").resize((size, size), Image.BICUBIC)) / 255.0
         photo = img(scene_dir / "test" / f"{name}.png")
         rend = lambda run: img(render_dir(run) / f"{k:05d}.png") if render_dir_ok(run) else np.ones((size, size, 3))
@@ -406,13 +409,14 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
         zh = max(int(0.22 * h), 24)
         zx, zy = zoom_window(v0, f, tang, c2w, size, zh)
         zc, zfov = zoom_camera(c2w, size, zx, zy, zh)
-        zooms = [render_mesh(v, f, zc, zs, yfov_deg=zfov, wire=True) for v in (v0, vs[cmp], vs[best])]
-        e = {v: R[(tok, inp, v)] for v in (base, cmp, best)}
+        zooms = [render_mesh(v, f, zc, zs, yfov_deg=zfov, wire=True) for v in [v0] + [vs[m] for m in movers]]
+        e = {v: R[(tok, inp, v)] for v in [base] + movers}
         lab = f"{s}{' (colour patches)' if patch else ''}"
-        full = [(wires[0], f"{lab}\nMeshFlow start: {len(v0):,} V, {len(f):,} T; Chamfer {e[best]['CD_before']:.2f}"),
-                (wires[1], f"{VARIANTS[cmp][0]}\nChamfer {e[cmp]['CD_after']:.2f}; flipped {100 * e[cmp]['flipped']:.1f}%; "
-                           f"area x{e[cmp]['area_over_start']:.1f}"),
-                (wires[2], f"best: {VARIANTS[best][0]}\nChamfer {e[best]['CD_after']:.2f}; flipped {100 * e[best]['flipped']:.1f}%; "
+        full = [(wires[0], f"{lab}\nMeshFlow start: {len(v0):,} V, {len(f):,} T; Chamfer {e[best]['CD_before']:.2f}")]
+        if cmp:
+            full.append((wires[1], f"{VARIANTS[cmp][0]}\nChamfer {e[cmp]['CD_after']:.2f}; flipped "
+                                   f"{100 * e[cmp]['flipped']:.1f}%; area x{e[cmp]['area_over_start']:.1f}"))
+        full += [(wires[-1], f"best: {VARIANTS[best][0]}\nChamfer {e[best]['CD_after']:.2f}; flipped {100 * e[best]['flipped']:.1f}%; "
                            f"area x{e[best]['area_over_start']:.2f}"),
                 (photo, f"held-out photo {name}\n(not used in training)"),
                 (r1, f"{VARIANTS[base][0]}\nPSNR view {f2(view_psnr(runs[base], k))}, 8-view {f2(e[base]['PSNR'])}"),
@@ -424,19 +428,20 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
             ax.set_ylim(cy + h, cy - h)
             ax.set_title(title, fontsize=8, loc="left")
             ax.set_axis_off()
-            if c in (0, 3):
+            if c in (0, nm):                                              # start mesh and held-out photo
                 ax.add_patch(Rectangle((zx - zh, zy - zh), 2 * zh, 2 * zh, fill=False, ec="#ec4647", lw=1.2))
-        zp = [(zooms[0], "zoom: start"), (zooms[1], f"zoom: {cmp}"), (zooms[2], "zoom: best variant"),
-              (photo, "zoom: held-out photo"), (r1, "zoom: frozen render"), (rb, "zoom: best-variant render")]
+        zp = ([(zooms[0], "zoom: start")] + ([(zooms[1], f"zoom: {cmp}")] if cmp else []) +
+              [(zooms[-1], "zoom: best variant"), (photo, "zoom: held-out photo"), (r1, "zoom: frozen render"),
+               (rb, "zoom: best-variant render")])
         for c, (im, title) in enumerate(zp):
             ax = axes[2 * r + 1, c]
             ax.imshow(im)
-            if c >= 3:
+            if c >= nm:
                 ax.set_xlim(zx - zh, zx + zh)
                 ax.set_ylim(zy + zh, zy - zh)
             ax.set_title(title, fontsize=8, loc="left")
             ax.set_axis_off()
-    fig.suptitle(f"Route A before / after, start mesh from the {STARTS[inp]}; best variant by the fixed rule: "
+    fig.suptitle(f"Route A before / after, start mesh from the {STARTS[inp]}; {label}: "
                  f"{VARIANTS[best][0]}. Red box: the zoom (largest in-surface move of the best variant).",
                  fontsize=10, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0, 1, 0.985), h_pad=1.6)
@@ -457,6 +462,8 @@ def main() -> None:
     ap.add_argument("--no-figures", action="store_true")
     ap.add_argument("--figdir", default="docs/results/figures")
     ap.add_argument("--summary", default="", help="default outputs/<name>_summary.json")
+    ap.add_argument("--best", default="", help="variant of the before/after figure instead of this report's rule "
+                    "(step 3: the best variant of step 2)")
     args = ap.parse_args()
     args.out = args.out or f"docs/results/{args.date}_{args.name}.md"
     args.summary = args.summary or f"outputs/{args.name}_summary.json"
@@ -496,20 +503,24 @@ def main() -> None:
          "3e-2 and at 3e-3, both decayed x1/100 over 30k like TS+'s vertex rate. No strengths were given for (a), (c) "
          "and (d), so each runs at two.", "",
          f"Best variant (rule fixed before the runs): mean flipped faces < 5% and Chamfer after / before <= 1.05 over the "
-         f"procedural runs, then the highest held-out PSNR. Valid: {', '.join(valid) or 'none'}; best: {best}.", "",
+         f"procedural runs, then the highest held-out PSNR. Valid: {', '.join(valid) or 'none'}; best: {best}."
+         + (f" The before/after figure shows {VARIANTS[args.best][0]} ({args.best}), the best variant of step 2 "
+            f"(`--best`); on these shapes it is {'' if args.best in valid else 'not '}valid by the rule."
+            if args.best else ""), "",
          "## Tables", ""]
     L += tables(R, tokens, variants)
     if not args.no_figures and R:
         cf = figs / f"{args.date}_{args.name}_curves.png"
         curves_figure(R, tokens, variants, cf)
         L += ["", "## Figures", "", f"![held-out PSNR over iterations](figures/{cf.name})", ""]
-        if best:
+        if args.best or best:
             bf = figs / f"{args.date}_{args.name}_before_after.jpg"
-            before_after(root, R, tokens, best, bf)
+            before_after(root, R, tokens, args.best or best, bf,
+                         label="best variant of step 2" if args.best else "best variant by the fixed rule")
             L += [f"![before / after, best variant](figures/{bf.name})", ""]
     Path(args.summary).write_text(json.dumps(
         {"|".join(k): {kk: vv for kk, vv in r.items() if kk != "curve"} for k, r in R.items()}
-        | {"best": best, "valid": valid}, indent=1))
+        | {"best": best, "valid": valid} | ({"figure_variant": args.best} if args.best else {}), indent=1))
     out = Path(args.out)
     text = "\n".join(L) + "\n"
     if out.exists() and "<!-- interp -->" in out.read_text():

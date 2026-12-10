@@ -140,7 +140,7 @@ report)
     fi
   done
   python scripts/routeA2_report.py --root $OUTROOT --rig $RIG --tokens "${TOKENS[*]}" --variants "${VARIANTS[*]}" \
-    ${REPORT_ARGS:-}                   # e.g. REPORT_ARGS="--name routeA_shapenet --date ... --title ..." (step 3)
+    ${REPORT_ARGS:-} ${REPORT_TITLE:+--title "$REPORT_TITLE"}   # step 3 (slurm/step3_submit.sh): own name, date, --best
   ;;
 esac
 echo "[job] done $(date -Is)"

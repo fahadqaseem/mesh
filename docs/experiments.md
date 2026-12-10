@@ -13,11 +13,12 @@ Plan of 10 Dec (Fahad; `docs/decisions.md`, 2026-12-10):
        `docs/results/2026-12-10_routeA2.md`. Then: interpretation, before/after figure of the best variant, log entry.
 3. [ ] **Step 3, ShapeNet:** 5 objects from different categories with the 24-view rig, pipeline, then E1 and the best
        step 2 variant (the main before/after figure). Waits for Fahad's Hugging Face access (403 on 10 Dec).
-       Ready:
-       - download the candidate synsets (decisions.md, 10 Dec; about 2.3 GB);
-       - run `scripts/shapenet_screen.py` (CPU job);
-       - run `prep_dataset.py --ids <pick.txt>` with the rig flags, plus the held-out views;
-       - then the pipeline and Route A as in step 2.
+       Ready, two commands:
+       - `sbatch slurm/shapenet_prep.sbatch` (CPU): downloads the candidate synsets (decisions.md, 10 Dec; about
+         2.3 GB), screens them (`scripts/shapenet_screen.py`), renders the 5 picks with the 24-view rig and the
+         held-out views (`prep_dataset.py --ids pick.txt`);
+       - then `bash slurm/step3_submit.sh` (GPU): pipeline (`rigs.sbatch`, v24), Route A with E1, E1bg and step 2's
+         best variant, report `docs/results/<date>_routeA_shapenet.md` (`DRY=1` prints the jobs first).
 Earlier items still open:
 4. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
        `docs/meshflow_training_plan.md` (design only; evaluation objects excluded from every training split). No
