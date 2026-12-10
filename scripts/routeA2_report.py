@@ -358,6 +358,7 @@ def curves_figure(R: dict, tokens: list[str], variants: list[str], out: Path) ->
               (axes[2, 0], "flipped_frac", [v for v in variants if v not in FROZEN],
                "Faces flipped against the start (share)"),
               (axes[2, 1], "disp_mean", [v for v in variants if v not in FROZEN], "Mean vertex move (scene units)")]
+    handles = {}                                     # one legend for the figure: a variant has one colour everywhere
     for ax, key, vs, title in panels:
         for v in vs:
             if v not in variants:
@@ -366,16 +367,19 @@ def curves_figure(R: dict, tokens: list[str], variants: list[str], out: Path) ->
             if c is None:
                 continue
             lab, fam, ls = VARIANTS[v]
-            ax.plot(c[0] / 1000, c[1], color=FAMILY_COLOUR[fam], ls=ls, lw=1.6, label=lab)
+            handles.setdefault(v, ax.plot(c[0] / 1000, c[1], color=FAMILY_COLOUR[fam], ls=ls, lw=1.6, label=lab)[0])
         ax.set_title(title, loc="left", fontsize=10, color="#191919")
         ax.set_xlabel("iteration (thousands)")
         ax.grid(color="#e6e6e6", lw=0.6)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-        ax.legend(fontsize=7.5, frameon=False, loc="best")
-    fig.suptitle(f"Route A variants, mean over {len(proc)} shapes x 2 start meshes (procedural texture); "
-                 "vertices start moving at 1k (E2, E2bg) or 5k (the others)", fontsize=10, x=0.01, ha="left")
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    order = [v for v in variants if v in handles]
+    fig.legend([handles[v] for v in order], [VARIANTS[v][0] for v in order], loc="lower center", ncol=4,
+               frameon=False, fontsize=8.5, bbox_to_anchor=(0.5, 0.0))
+    fig.suptitle(f"Route A variants, mean over {len(proc)} shape{'s' if len(proc) != 1 else ''} x 2 start meshes "
+                 "(procedural texture); vertices start moving at 1k (E2, E2bg) or 5k (the others)",
+                 fontsize=10, x=0.01, ha="left")
+    fig.tight_layout(rect=(0, 0.065, 1, 0.96))
     fig.savefig(out, dpi=130)
     plt.close(fig)
 
