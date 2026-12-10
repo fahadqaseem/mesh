@@ -83,6 +83,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--list-only", action="store_true", help="write the list, do not render")
     ap.add_argument("--scenes", default="data/scenes")
+    ap.add_argument("--render-args", default="",
+                    help='extra flags for scripts/render_views.py, e.g. "--preset grid --masks --n 8 --elevations 20,50,-10"')
     args = ap.parse_args()
 
     models = find_models(args.dataset, Path(args.root))
@@ -99,7 +101,7 @@ def main() -> None:
         if args.list_only:
             continue
         cmd = [sys.executable, "scripts/render_views.py", "--mesh", str(p),
-               "--out", f"{args.scenes}/{name}/images_tex", *flags]
+               "--out", f"{args.scenes}/{name}/images_tex", *flags, *args.render_args.split()]
         subprocess.run(cmd, check=True)
 
 

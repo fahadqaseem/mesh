@@ -1,20 +1,27 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10. Next meeting: Fri 11 Dec, 1 pm.
+Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10 (afternoon). Next meeting: Fri 11 Dec, 1 pm.
 
-## Now (10 Dec)
+## Now (10 Dec, afternoon): plan of 10 Dec (replaces the earlier plan; `docs/decisions.md`)
 
-- **Dec 7 decisions recorded** (section below; rows in `docs/decisions.md`).
-- **Task 1, Route A: done** (`docs/results/2026-12-10_routeA_tsplus.md`, 6 figures). E2 (vertices move) improves
-  held-out PSNR by 2.8 dB (TSDF start) and 5.4 dB (GT-points start) over E1. But it scrambles the mesh: 45-47% flipped
-  faces, slivers, surface area 7-69x the GT, Chamfer worse. The vertex motion is mostly Adam noise at TS+'s default
-  vertex learning rate. Metric3D normals are fine. Next: the shape smoothing term (options (a)-(c) in the report).
-- **Task 2:** `docs/meshflow_training_plan.md` (design only). N is a config value, not a weight shape. Fine-tune in
-  stages: about 120 GPU-hours for 4K and 10K, about 250-300 with 20K+.
-- **Task 3:** set B took about 15 min on both the Mac and the Grid; the earlier "14 min" is corrected
-  (`docs/results/2026-12-10_mac_vs_grid_runtime.md`).
-- **Git:** the commits since 4f5cd26 are local only. `git push` waits on VS Code's GitHub credential prompt, and the
-  VS Code client is disconnected.
+- **Step 1, more views on set B: running.**
+  - Rendering on the Grid: own env `.envs/render` (pyrender on OSMesa, mesalib 24.3.4: Mesa 25.1 removed OSMesa).
+    `render_views.py --preset grid` (light 9, ambient 0.9, 3x3 supersampling) reproduces the Mac renders: interior
+    pixels within 1.2 of 255 levels, silhouettes within 6. With the Mac's nominal settings OSMesa's images are 1.57x
+    darker (the Mac's light came out 3x brighter in linear terms; cause not found) and aliased (no multisampling).
+  - Renders (12 set B shapes, alpha masks): 24 views (`data/scenes_r24`, 3 rings x 8 at 20 / 50 / -10 deg; 8 and 12
+    views are subsets), 30 views (`data/scenes_r30`, 3 x 10), 8 held-out views (`data/scenes_heldout`, 4 at 35 and 4 at
+    5 deg, azimuths +10 deg); hard-edged colour patches for thingi_105924 (`images_patch`).
+  - Pipeline array 8 / 12 / 24 / 30 views (`slurm/rigs.sbatch`, VGGT time and GPU peak now logged) and the table
+    (`scripts/rig_report.py`) are queued; all 20 L40S of galhp are busy with other users' jobs.
+- **Step 2, Route A again: code ready, smoke test queued** (`slurm/routeA2.sbatch`, `scripts/routeA2_report.py`):
+  - variants E1, E2, + random background (photo composited with its alpha), + vertex lr x0.1 and vertices frozen
+    until 5k, then (a) Laplacian of V - V0, (b) normal-only motion, (c) umbrella Laplacian of V, (d) Large Steps;
+  - (a), (c) and (d) at two strengths each, as no strength was given: 11 variants x 8 shape-starts = 88 runs;
+  - test views: the 8 held-out views; held-out PSNR logged every 500 iterations; colour-boundary test on the patches.
+- **Step 3, ShapeNet: waiting for access.** `hf auth whoami` = fahadqaseem, but ShapeNet/ShapeNetCore answers 403
+  "not in the authorized list" (10 Dec, 10:20). `prep_dataset.py --render-args "--preset grid ..."` is ready for the rig.
+- **Git:** commits after d83fd55 are local: `git push` waits on VS Code's credential helper and VS Code is disconnected.
 
 ## What works
 
@@ -32,24 +39,22 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
 
 ## Blocked
 
-- **Pushing to GitHub** needs VS Code connected (its credential helper), or Fahad pushing from a terminal with
-  credentials. 13 commits of 10 Dec are local only.
+- **ShapeNet (step 3):** Hugging Face access to ShapeNet/ShapeNetCore not approved yet (checked 10 Dec).
+- **Pushing to GitHub** needs VS Code connected (its credential helper), or Fahad pushing from a terminal.
+- **GPU queue:** galhp's 20 L40S are all taken by other users' jobs at the moment; our jobs wait in the queue.
 
 ## Next 3 steps
 
-1. **Shape smoothing term (Dec 7) for Route A, after Prof. Zhong picks the form.** E2 showed the motion is mostly
-   incoherent noise, so the term must stop that: (a) Laplacian on the displacement V - V0, (b) normal-only motion,
-   or (c) umbrella Laplacian on V; plus a vertex learning rate scaled to the edge length and a check for background
-   triangles. Same 3 shapes x 2 start meshes, about 4 min per run.
-2. **MeshFlow S0 probe:** released weights at 10K and 20K tokens on set B, inference only, about 1 GPU-hour, once Prof.
-   Zhong agrees with the plan (`docs/meshflow_training_plan.md`).
-3. **ShapeNet with 20 to 30 views** (Dec 7): prep when access arrives.
+1. **Step 1:** 8 / 12 / 24 / 30-view table (`docs/results/2026-12-10_rigs.md`), pick the rig.
+2. **Step 2:** Route A variants on that rig (88 runs, about 4 min each), report with the held-out PSNR curves and the
+   before/after figure of the best variant (rule fixed before the runs: flipped < 5%, Chamfer not worse than the
+   start by more than 5%, then the best held-out PSNR).
+3. **Step 3:** ShapeNet, 5 objects, once access arrives: prep with the chosen rig, pipeline, E1 and the best variant.
 
 ## Open questions
 
-- **For Prof. Zhong, Route A:** which smoothing term (report: Laplacian on the displacement, normal-only motion,
-    or umbrella Laplacian);
-  - normal supervision: Metric3D normals kept for now, TS+'s default;
+- **For Prof. Zhong, Route A:** the smoothing forms are run side by side (step 2) instead of picking one first;
+  - normal supervision: Metric3D normals kept, TS+'s default;
   - the success criterion: the report gives both Chamfer at equal V and F, and held-out PSNR.
 - **For Prof. Zhong, MeshFlow retraining** (`docs/meshflow_training_plan.md` section 7):
   - targets: the meshes as modelled, or remeshed at a budget;
@@ -57,6 +62,9 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
   - how many L40S, or wait for the lab workstation;
   - what "flexible input resolution" means: input points tied to the vertex budget, or the full dense cloud read
     independently of it.
+- **For Fahad:** the Mac renders were 3x brighter (linear light) than pyrender's settings give on OSMesa; the Grid now
+  matches the Mac on purpose (`--preset grid`). If the darker, "nominal" look is wanted instead, all scenes need
+  re-rendering on one machine.
 - **Low priority:** replace the hard `min_part` 1% small-component cut with something smoother? It causes the one
   Grid/Mac difference above 0.1.
 

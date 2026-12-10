@@ -11,7 +11,9 @@ Usage:
      images folder because the pipeline reads every image in it;
      --poses-name gt_cam_poses_heldout.npy writes the poses under another name and leaves gt_transform.json alone,
      for extra views of an existing scene, e.g. --n 4 --elevations 35,5 --azimuth-offset 10)
-On a CPU node: PYOPENGL_PLATFORM=osmesa .envs/render/bin/python scripts/render_views.py ... (slurm/setup_render_env.sbatch)
+On a CPU node: PYOPENGL_PLATFORM=osmesa .envs/render/bin/python scripts/render_views.py --preset grid ...
+(slurm/setup_render_env.sbatch). --preset grid is needed for images like the Mac renders: on the Mac (pyrender, macOS
+OpenGL) the light came out 3x brighter than on OSMesa for the same settings, and OSMesa has no multisampling.
 Writes, next to the images folder (the scene dir):
     gt_cam_poses.npy   (V, 4, 4) camera-to-world, OpenGL convention, in the normalised frame
     gt_normalized.ply  the GT mesh in that same frame (rotated to Y-up, centred, unit sphere)
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -169,18 +172,29 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0, help="procedural texture seed")
     ap.add_argument("--size", type=int, default=518)   # VGGT's native resolution
     ap.add_argument("--azimuth-offset", type=float, default=0.0, help="degrees added to every ring's azimuths")
+    ap.add_argument("--supersample", type=int, default=1,
+                    help="render at size x this and box-average down (anti-aliasing where the GL has no MSAA: OSMesa)")
+    ap.add_argument("--srgb", action="store_true", help="encode the output linear -> sRGB")
+    ap.add_argument("--light", type=float, default=3.0, help="directional light intensity (at the camera)")
+    ap.add_argument("--ambient", type=float, default=0.3, help="ambient light level")
     ap.add_argument("--masks", action="store_true", help="also write <out>_masks/mask_<i>.png (alpha, 0-255)")
     ap.add_argument("--patch-cells", type=int, default=24, help="Voronoi cells of --texture patches")
     ap.add_argument("--poses-name", default="gt_cam_poses.npy",
                     help="file name of the poses in the scene dir; anything else leaves gt_transform.json alone")
+    ap.add_argument("--preset", choices=["none", "grid"], default="none",
+                    help="grid: light 9, ambient 0.9, supersample 3, which reproduce the Mac renders (data/scenes, "
+                         "data/scenes_low; nominal light 3, ambient 0.3 there) on the Grid's OSMesa: interior pixels "
+                         "within 1.2 of 255 levels, silhouettes within 6 (docs/results/2026-12-10_rigs.md)")
     args = ap.parse_args()
+    if args.preset == "grid":
+        args.light, args.ambient, args.supersample = 9.0, 0.9, 3
 
     import pyrender
     from PIL import Image
 
     mesh = trimesh.load(args.mesh, force="mesh")
     transform = normalise(mesh, args.up)
-    scene = pyrender.Scene(bg_color=[1.0, 1.0, 1.0, 1.0], ambient_light=[0.3, 0.3, 0.3])
+    scene = pyrender.Scene(bg_color=[1.0, 1.0, 1.0, 1.0], ambient_light=[args.ambient] * 3)
     if args.texture == "original":
         # same normalisation applied to every textured part of the file, so the render matches gt_normalized.ply
         src = trimesh.load(args.mesh, force="scene")
@@ -196,7 +210,19 @@ def main() -> None:
                        patched_copy(mesh, args.seed, args.patch_cells) if args.texture == "patches" else mesh)
         scene.add(pyrender.Mesh.from_trimesh(render_mesh, smooth=False))
     cam = pyrender.PerspectiveCamera(yfov=np.deg2rad(40))
-    renderer = pyrender.OffscreenRenderer(args.size, args.size)
+    ss = max(1, args.supersample)
+    renderer = pyrender.OffscreenRenderer(args.size * ss, args.size * ss)
+
+    def down(img: np.ndarray) -> np.ndarray:
+        """uint8 render at size x ss -> float [0, 1] at size, box-averaged (in the shader's output space)."""
+        x = img.astype(np.float64) / 255.0
+        return x.reshape(args.size, ss, args.size, ss, -1).mean((1, 3)) if ss > 1 else x
+
+    def encode(x: np.ndarray) -> np.ndarray:
+        """float [0, 1] -> uint8, through the sRGB transfer curve with --srgb."""
+        if args.srgb:
+            x = np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(np.clip(x, 0, 1), 1 / 2.4) - 0.055)
+        return np.round(np.clip(x, 0, 1) * 255).astype(np.uint8)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -204,14 +230,14 @@ def main() -> None:
     poses = multi_ring_poses(args.n, elevations, radius=3.0, offset_deg=args.azimuth_offset)
     for i, pose in enumerate(poses):
         cam_node = scene.add(cam, pose=pose)
-        light = scene.add(pyrender.DirectionalLight(intensity=3.0), pose=pose)
-        color, _ = renderer.render(scene)
-        Image.fromarray(color).save(out / f"view_{i:03d}.png")
+        light = scene.add(pyrender.DirectionalLight(intensity=args.light), pose=pose)
+        color = down(renderer.render(scene)[0])
+        Image.fromarray(encode(color)).save(out / f"view_{i:03d}.png")
         if args.masks:
             scene.bg_color = np.array([0.0, 0.0, 0.0, 1.0])
-            black, _ = renderer.render(scene)
+            black = down(renderer.render(scene)[0])
             scene.bg_color = np.array([1.0, 1.0, 1.0, 1.0])
-            alpha = 1.0 - (color.astype(np.float32) - black.astype(np.float32)).mean(-1) / 255.0
+            alpha = 1.0 - (color - black).mean(-1)
             mask_dir = out.parent / f"{out.name}_masks"
             mask_dir.mkdir(exist_ok=True)
             Image.fromarray(np.round(np.clip(alpha, 0, 1) * 255).astype(np.uint8)).save(mask_dir / f"mask_{i:03d}.png")
@@ -221,7 +247,9 @@ def main() -> None:
 
     scene_dir = out.parent
     np.save(scene_dir / args.poses_name, np.stack(poses))
-    folder_meta = {"texture": args.texture, "seed": args.seed, "poses": args.poses_name,
+    folder_meta = {"texture": args.texture, "seed": args.seed, "poses": args.poses_name, "supersample": ss,
+                   "srgb": bool(args.srgb), "light": args.light, "ambient": args.ambient, "renderer": f"pyrender {pyrender.__version__}, PyOpenGL platform "
+                   f"{os.environ.get('PYOPENGL_PLATFORM', 'default')}",
                    "elevations": elevations, "views_per_ring": args.n, "azimuth_offset_deg": args.azimuth_offset}
     if args.texture == "patches":
         folder_meta["patch_cells"] = args.patch_cells
