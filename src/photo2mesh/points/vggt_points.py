@@ -43,7 +43,7 @@ def load_images(image_paths: list[str], img_size: int = 518):
     return torch.stack(out)
 
 
-LAST_STATS: dict = {}   # timing and memory of the last run_vggt call (load_s, infer_s, gpu_peak_*_gb, n_views)
+LAST_STATS: dict = {}   # timing and memory of the last run_vggt call (load_s, warmup_s, infer_s, gpu_peak_*_gb, ...)
 
 
 def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_size: int = 518,
@@ -81,19 +81,25 @@ def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_si
     images = load_images(image_paths, img_size).to(device)    # (S, 3, H, W) in [0, 1]
     if cuda:
         torch.cuda.synchronize()
+    t_load = time.time()
+
+    def forward(x):
+        with torch.no_grad():
+            if use_amp:
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    return model(x)
+            return model(x)
+
+    if cuda:      # untimed one-image pass first: CUDA modules, cuBLAS / cuDNN handles (the first process of a job paid
+        forward(images[:1])            # ~3 s more inside the timed pass without it; rigs job 43643645)
+        torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()                    # the peak below includes the weights already loaded
     t1 = time.time()
-
-    with torch.no_grad():
-        if use_amp:
-            with torch.autocast("cuda", dtype=torch.bfloat16):
-                pred = model(images)
-        else:
-            pred = model(images)
+    pred = forward(images)
     if cuda:
         torch.cuda.synchronize()
     LAST_STATS.clear()
-    LAST_STATS.update(n_views=len(image_paths), load_s=t1 - t0, infer_s=time.time() - t1,
+    LAST_STATS.update(n_views=len(image_paths), load_s=t_load - t0, warmup_s=t1 - t_load, infer_s=time.time() - t1,
                       gpu_peak_allocated_gb=torch.cuda.max_memory_allocated() / 1e9 if cuda else None,
                       gpu_peak_reserved_gb=torch.cuda.max_memory_reserved() / 1e9 if cuda else None,
                       device_name=torch.cuda.get_device_name(torch.device(device)) if cuda else device)

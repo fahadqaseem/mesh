@@ -108,6 +108,10 @@ def render_check(shapes: list[str]) -> dict:
             "pixels_off_by_more_than_8": float(np.mean(big)) if big else None}
 
 
+def f2(x: float | None, d: int = 2) -> str:
+    return "-" if x is None else f"{x:.{d}f}"
+
+
 def ms(v: list[float], d: int) -> str:
     v = np.asarray([x for x in v if x is not None], float)
     return "-" if len(v) == 0 else (f"{v.mean():.{d}f} ± {v.std(ddof=1):.{d}f}" if len(v) > 1 else f"{v[0]:.{d}f}")
@@ -209,9 +213,11 @@ def main() -> None:
                      f"{(b_ - a_).mean():+.{d}f} | {(b_ - a_)[i]:+.{d}f} ({shapes[i] if len(pairs) == len(shapes) else '-'}) |")
     L += ["", "## Renderer check", "",
           f"Grid renders of the 24-view rig (`data/scenes_r24`, pyrender) against the Mac renders of the same rig "
-          f"(`data/scenes_low`): {chk['images']} images, mean absolute difference {chk['mean_abs_diff']} levels of 255 "
-          f"(worst image {chk['max_image_mean_abs_diff']}), share of pixels off by more than 8 levels "
-          f"{chk['pixels_off_by_more_than_8']}."]
+          f"(`data/scenes_low`): {chk['images']} images, mean absolute difference {f2(chk['mean_abs_diff'])} levels of "
+          f"255 over the whole image, background included (worst image {f2(chk['max_image_mean_abs_diff'])}); "
+          f"{f2(100 * chk['pixels_off_by_more_than_8'] if chk['pixels_off_by_more_than_8'] is not None else None)}% of "
+          f"pixels off by more than 8 levels (silhouette edges). Interior and silhouette split: "
+          f"`docs/experiments.md`, render_grid entry."]
     out = Path(args.out)
     text = "\n".join(L) + "\n"
     if out.exists() and "<!-- interp -->" in out.read_text():
