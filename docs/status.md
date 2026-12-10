@@ -1,77 +1,101 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10 (afternoon). Next meeting: Fri 11 Dec, 1 pm.
+Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10, 11:45. Next meeting: Fri 11 Dec, 1 pm.
 
-## Now (10 Dec, afternoon): plan of 10 Dec (replaces the earlier plan; `docs/decisions.md`)
+## Now (10 Dec, midday): plan of 10 Dec (replaces the earlier plan; `docs/decisions.md`)
 
-- **Step 1, more views on set B: running.**
-  - Rendering on the Grid: own env `.envs/render` (pyrender on OSMesa, mesalib 24.3.4: Mesa 25.1 removed OSMesa).
-    `render_views.py --preset grid` (light 9, ambient 0.9, 3x3 supersampling) reproduces the Mac renders: interior
-    pixels within 1.2 of 255 levels, silhouettes within 6. With the Mac's nominal settings OSMesa's images are 1.57x
-    darker (the Mac's light came out 3x brighter in linear terms; cause not found) and aliased (no multisampling).
-  - Renders (12 set B shapes, alpha masks): 24 views (`data/scenes_r24`, 3 rings x 8 at 20 / 50 / -10 deg; 8 and 12
-    views are subsets), 30 views (`data/scenes_r30`, 3 x 10), 8 held-out views (`data/scenes_heldout`, 4 at 35 and 4 at
-    5 deg, azimuths +10 deg); hard-edged colour patches for thingi_105924 (`images_patch`).
-  - Pipeline array 8 / 12 / 24 / 30 views (`slurm/rigs.sbatch`, VGGT time and GPU peak now logged) and the table
-    (`scripts/rig_report.py`) are queued; all 20 L40S of galhp are busy with other users' jobs.
-- **Step 2, Route A again: code ready, smoke test queued** (`slurm/routeA2.sbatch`, `scripts/routeA2_report.py`):
-  - variants E1, E2, + random background (photo composited with its alpha), + vertex lr x0.1 and vertices frozen
-    until 5k, then (a) Laplacian of V - V0, (b) normal-only motion, (c) umbrella Laplacian of V, (d) Large Steps;
-  - (a), (c) and (d) at two strengths each, as no strength was given: 11 variants x 8 shape-starts = 88 runs;
-  - test views: the 8 held-out views; held-out PSNR logged every 500 iterations; colour-boundary test on the patches.
-- **Step 3, ShapeNet: waiting for access.** `hf auth whoami` = fahadqaseem, but ShapeNet/ShapeNetCore answers 403
-  "not in the authorized list" (10 Dec, 10:20). `prep_dataset.py --render-args "--preset grid ..."` is ready for the rig.
-- **Git:** commits after d83fd55 are local: `git push` waits on VS Code's credential helper and VS Code is disconnected.
+- **Step 1, more views on set B: done. Rig: 24 views (3 rings x 8 at 50, 20 and -10 degrees),** by the rule fixed
+  before the table. Report: `docs/results/2026-12-10_rigs.md`. Mean over the 12 shapes:
+
+  | views | Chamfer | F1@0.01 | NC | outliers > 0.02 (%) | unobserved (%) |
+  |---|---|---|---|---|---|
+  | 8 | 5.12 | 0.558 | 0.825 | 13.7 | 23.4 |
+  | 12 | 4.83 | 0.644 | 0.859 | 15.0 | 12.7 |
+  | 24 | 5.39 | 0.662 | 0.871 | 21.3 | 10.1 |
+  | 30 | 6.06 | 0.562 | 0.858 | 27.1 | 10.1 |
+
+  - Coverage stops improving at 24 views. Outliers rise with the number of views: the TSDF keeps every view's errors.
+  - At 30 views VGGT's cameras fail on 7 of 12 shapes. VGGT's training config samples 2 to 24 images per scene.
+  - VGGT time: 4.8x the 8-view time at 24 views, 7.0x at 30. Peak GPU memory 8.7 and 9.0 GB.
+  - Reproduction against set B (same cameras, Grid instead of Mac renders): mean Chamfer -0.45 and -0.47, up to 2.5 on
+    one shape. Checked: the images cause it, not the code or the GPU. VGGT's cameras jump with image differences too
+    small to see.
+- **Step 2, Route A variants on the 24-view rig: running** (submitted 11:42).
+  - Jobs: prep 43643774, 96 runs 43643775 (8 at a time, L40S or H200), report 43643776 (CPU).
+  - Runs: thingi_105924, thingi_697228, thingi_77949 and thingi_105924 with colour patches, x 2 start meshes, x 12
+    variants: E1, E1bg, E2, E2bg, E2bgslow, (a) x 2, (b), (c) x 2, Large Steps x 2.
+  - Smoke tests passed (43643607, 43643633, 43643646, 43643687). The held-out curve's last point equals TS+'s
+    render.py + metrics.py to 0.01 dB for all 8 variants tested.
+- **Step 3, ShapeNet: waiting for access.**
+  - `hf auth whoami` = fahadqaseem, but downloads from ShapeNet/ShapeNetCore still answer 403 (GatedRepoError,
+    checked 10 Dec, 11:43).
+  - `prep_dataset.py --render-args "--preset grid ..."` is ready for the rig.
+- **Git:** pushing works again, over SSH (`git@github.com:fahadqaseem/mesh.git`). HTTPS push waits on VS Code's
+  credential helper. Everything is pushed.
 
 ## What works
 
 - **Whole pipeline on the Grid:** render → VGGT → TSDF → alignment → points vs GT → MeshFlow → protocol v1. Set B
   reproduces the Mac (6 Dec).
-- **Slurm on galhp (L40S) and mdtp (CPU)**, with the envs `.envs/p2m`, `.envs/tsplus`, `.envs/ts`.
+- **Grid renders match the Mac renders** (`render_views.py --preset grid`, `.envs/render`).
+- **Slurm:**
+  - GPU jobs on galhp (L40S) or gmsap (H200), both with the gpu QOS.
+  - CPU jobs on mdtp.
+  - Envs: `.envs/p2m`, `.envs/tsplus`, `.envs/ts`, `.envs/render`.
 - **Triangle Splatting and Triangle Splatting+ on the Grid:** garden PSNR 27.19 and 25.14.
-- **Route A adapter:**
-  - Blender-format scene with the GT cameras: 12 training views, 12 held out.
-  - Metric3D normals made as TS+ makes them.
-  - Start mesh loaded into TS+, with pruning and the final clean-up blocked; V, T and faces asserted unchanged.
-  - Evaluation: protocol v1 before and after, displacement, flips, aspect ratio, valence, creases and colour gradient.
-  - Report figures from a numpy renderer.
-  - 54 tests pass (46 + 8 new for `mesh_stats` and `viz`).
+- **Route A adapter and the step 2 variants:**
+  - random background;
+  - slow vertices (lr x0.1, frozen until 5k);
+  - (a) Laplacian of V - V0;
+  - (b) V = V0 + t n0 with Adam on t;
+  - (c) umbrella Laplacian;
+  - (d) Large Steps (cholespy, dense fallback).
+- **Route A measurements:**
+  - held-out PSNR every 500 iterations, rendered as render.py renders a saved model;
+  - Chamfer over iterations, from vertices saved every 500 iterations;
+  - report with tables, curves and the before/after figure.
 
 ## Blocked
 
-- **ShapeNet (step 3):** Hugging Face access to ShapeNet/ShapeNetCore not approved yet (checked 10 Dec).
-- **Pushing to GitHub** needs VS Code connected (its credential helper), or Fahad pushing from a terminal.
-- **GPU queue:** galhp's 20 L40S are all taken by other users' jobs at the moment; our jobs wait in the queue.
+- **ShapeNet (step 3):** Hugging Face access to ShapeNet/ShapeNetCore not approved yet (403, 10 Dec).
+- **GPU queue:** galhp's L40S are mostly taken by other users' multi-day jobs. Our jobs also use the gmsap H200s.
 
 ## Next 3 steps
 
-1. **Step 1:** 8 / 12 / 24 / 30-view table (`docs/results/2026-12-10_rigs.md`), pick the rig. Rule fixed before the
-   table: 24 or 30 views (Prof. Zhong asked for 20 to 30); 30 only if it beats 24 on mean point Chamfer and mean
-   F1@0.01 and on Chamfer for at least 7 of the 12 shapes, otherwise 24 (cheaper). If 24 and 30 are both worse than 12
-   views on the points, still take 24 or 30 by that rule (Route A needs the photos) and flag it for Fahad.
-2. **Step 2:** Route A variants on that rig (88 runs, about 4 min each), report with the held-out PSNR curves and the
-   before/after figure of the best variant (rule fixed before the runs: flipped < 5%, Chamfer not worse than the
-   start by more than 5%, then the best held-out PSNR).
-3. **Step 3:** ShapeNet, 5 objects, once access arrives: prep with the chosen rig, pipeline, E1 and the best variant.
+1. **Step 2:** when the 96 runs and the report finish, write the interpretation in `docs/results/2026-12-10_routeA2.md`.
+   - The best variant comes from the rule fixed before the runs: mean flipped faces < 5% and Chamfer after / before
+     <= 1.05 over the 6 procedural runs, then the highest held-out PSNR.
+   - Check the before/after figure and the colour-boundary test on the patches.
+   - Then log, commit and push.
+2. **Step 3:** ShapeNet, once access arrives.
+   - Prep 5 objects (different categories, distinct part colours, no hidden interior parts) with the 24-view rig.
+   - Run the pipeline, then E1 and the best variant. This gives the main before/after figure.
+3. **For the meeting:** summary of steps 1 and 2 for Prof. Zhong, including the comparison of the smoothing forms.
 
 ## Open questions
 
-- **For Prof. Zhong, Route A:** the smoothing forms are run side by side (step 2) instead of picking one first;
-  - normal supervision: Metric3D normals kept, TS+'s default;
-  - the success criterion: the report gives both Chamfer at equal V and F, and held-out PSNR.
+- **For Fahad, rig:** 24 views are not better than 12 on the points.
+  - Paired over the 12 shapes: Chamfer +0.55 ± 0.33, F1 level, outliers +6.3 points, unobserved surface -2.6 points.
+  - The rule kept 24 (Route A needs photos, and Prof. Zhong asked for 20-30 views).
+  - If the points matter more than coverage, 12 views, or a TSDF threshold that grows with the number of views, are
+    the options.
+- **For Prof. Zhong, Route A:** the smoothing forms are run side by side (step 2) instead of picking one first.
+  - Normal supervision: Metric3D normals kept, as TS+ does by default.
+  - Success criterion: the report gives both Chamfer at equal V and F, and held-out PSNR.
 - **For Prof. Zhong, MeshFlow retraining** (`docs/meshflow_training_plan.md` section 7):
   - targets: the meshes as modelled, or remeshed at a budget;
   - ShapeNet only, or add Objaverse;
-  - how many L40S, or wait for the lab workstation;
+  - how many GPUs, or wait for the lab workstation;
   - what "flexible input resolution" means: input points tied to the vertex budget, or the full dense cloud read
     independently of it.
-- **For Fahad:** the Mac renders were 3x brighter (linear light) than pyrender's settings give on OSMesa; the Grid now
-  matches the Mac on purpose (`--preset grid`). If the darker, "nominal" look is wanted instead, all scenes need
-  re-rendering on one machine.
-- **Low priority:** replace the hard `min_part` 1% small-component cut with something smoother? It causes the one
-  Grid/Mac difference above 0.1.
+- **For Fahad:** the Mac renders were 3x brighter (linear light) than pyrender's nominal settings give on OSMesa.
+  - The Grid now matches the Mac on purpose (`--preset grid`).
+  - If the darker, "nominal" look is wanted instead, all scenes need re-rendering on one machine.
 
-## Current numbers (points vs GT, protocol v1, mean ± std over shapes, dev shape excluded)
+## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
+Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
+on) Chamfer 5.39, F1@0.01 0.662, NC 0.871, outliers > 0.02 21.3%, unobserved 10.1%; 12 views 4.83 / 0.644 / 0.859 /
+15.0% / 12.7%. The table below is the Mac-era record (8 views unless noted).
 Dense output is the default since 15 Nov (1M points). "Recall all" = share of the GT surface within tau of any point.
 | points stage | set | Chamfer | F1@0.01 | F1@0.02 | recall all @0.01 | recall all @0.02 | NC | coverage | #points |
 |---|---|---|---|---|---|---|---|---|---|

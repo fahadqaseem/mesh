@@ -3,23 +3,27 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
-0. [x] **Grid move (6 Dec): all six steps done,** set B reproduces the Mac (setb_grid entry); merged into main 6 Dec.
-1. [ ] **Route A (Dec 7 decision):** Triangle Splatting+ from the MeshFlow mesh, faces fixed, vertices move. Adapter
-       implemented 10 Dec (`scripts/tsplus_prep.py`, `tsplus_normals.py`, `tsplus_from_mesh.py`, `tsplus_mesh_eval.py`,
-       `tsplus_report.py`, `slurm/tsplus_routeA.sbatch`); E1 (vertices frozen) and E2 (vertices move) on thingi_105924,
-       thingi_697228, thingi_77949, start meshes from the TSDF cloud and from clean GT points; one job per shape,
-       3 h each, the first run of each is its smoke test. First try (43642793-95, 10 Dec 06:53-07:08): prep fine, all
-       12 runs failed at scene load (TS+'s Blender reader vs Pillow 12; fixed at run time in `scripts/tsplus_compat.py`,
-       1d5b96e). Resubmitted as 43643044-46 plus report 43643047: done 10 Dec 08:06, report
-       `docs/results/2026-12-10_routeA_tsplus.md` (E2: renders +2.8 / +5.4 dB, mesh scrambled; see entry).
-2. [ ] Shape smoothing term for Route A (Dec 7 decision), after the E1/E2 results.
-3. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
-       `docs/meshflow_training_plan.md` (10 Dec, design only). No training yet.
-4. [ ] ShapeNet with 20 to 30 views per object, on the Grid (Dec 7 decision; replaces the Nov 20 "20-30 views" and
-       "ShapeNet next" items): Fahad requests access, then `scripts/prep_dataset.py --n 3` on the real files.
+Plan of 10 Dec (Fahad; `docs/decisions.md`, 2026-12-10):
+1. [x] **Step 1, rig: 24 views (3 rings x 8 at 50, 20 and -10 degrees)**, by the rule fixed before the table (rigs
+       entry, `docs/results/2026-12-10_rigs.md`). Flagged: 24 views are not better than 12 on Chamfer.
+2. [ ] **Step 2, Route A variants on the 24-view rig:** thingi_105924, thingi_697228, thingi_77949 and thingi_105924
+       with hard-edged colour patches, x 2 start meshes x 12 variants (E1, E1bg, E2, E2bg, E2bgslow, (a) x 2, (b),
+       (c) x 2, Large Steps x 2) = 96 runs. Submitted 10 Dec: prep 43643774, runs 43643775 (8 at a time), report
+       43643776 (CPU) -> `docs/results/2026-12-10_routeA2.md`. Then: interpretation, before/after figure of the best
+       variant, log entry.
+3. [ ] **Step 3, ShapeNet:** 5 objects from different categories with the 24-view rig, pipeline, then E1 and the best
+       step 2 variant (the main before/after figure). Waits for Fahad's Hugging Face access (403 on 10 Dec).
+Earlier items still open:
+4. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
+       `docs/meshflow_training_plan.md` (design only; evaluation objects excluded from every training split). No
+       training yet.
 5. [ ] Fallback, only if Route A shows no improvement (Dec 7 decision): dense TS+, then simplification.
 6. [ ] Points-stage Gaussians, if any: Gaussian Surfels (Dai et al. 2024) only. Gaussian gap fill is off the main path.
 7. [ ] Unseen surface (the rig never sees the underside): views from below.
+8. [ ] TSDF threshold that grows with the number of views (rigs entry: outliers 13.7% at 8 views, 27.1% at 30, with
+       `min_views: 1`). Not tried: it would change the pipeline under the rig comparison.
+Done 10 Dec: first Route A (E1 / E2, `docs/results/2026-12-10_routeA_tsplus.md`); the shape smoothing term (Dec 7
+decision) is now part of step 2.
 Done 10 Dec: Mac vs Grid runtime of set B (Prof. Zhong's question), `docs/results/2026-12-10_mac_vs_grid_runtime.md`.
 Done 20 Nov: the Friday meeting (methods.pdf, equal count, outliers, seeded 4K, follow-ups); 1 Dec: answers to the
 20 Nov questions.
@@ -46,6 +50,46 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-10  rigs (step 1 of the plan of 10 Dec: set B at 8 / 12 / 24 / 30 views, and the rig for steps 2 and 3)
+- Command: `slurm/rigs.sbatch`, array 43643556 with one task per shape. Task 0 was rerun as 43643676 after the VGGT
+  warm-up fix (ad2dc21). Report: `scripts/rig_report.py` (43643598, CPU) -> `docs/results/2026-12-10_rigs.md` and
+  `outputs/rig_report.json`.
+- Data: the 12 set B shapes (`configs/step5_shapes.txt`), rendered on the Grid (`render_views.py --preset grid`):
+  - `data/scenes_r24`: 3 rings x 8 at 50, 20 and -10 degrees. The 8- and 12-view rigs are subsets of it.
+  - `data/scenes_r30`: 3 rings x 10.
+- GPUs: 8 shapes ran on an H200 (gmsap), 4 on an L40S.
+- Config: default (VGGT fp32, known focal, TSDF with `min_views: 1`, 1M points, camera alignment), protocol v1.
+  MeshFlow (seed 0) on an FPS pick of 4,096 points of each cloud gives the Route A start mesh.
+- Result (mean over the 12 shapes):
+
+  | rig | Chamfer | F1@0.01 | NC | outliers > 0.02 (%) | unobserved GT surface (%) | TSDF open boundary | MeshFlow start Chamfer | VGGT time / 8 views | GPU peak (GB) |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 8 views | 5.12 | 0.558 | 0.825 | 13.7 | 23.4 | 32.1 | 5.42 | 1.00 | 7.9 |
+  | 12 views | 4.83 | 0.644 | 0.859 | 15.0 | 12.7 | 40.6 | 5.42 | 1.72 | 8.1 |
+  | 24 views | 5.39 | 0.662 | 0.871 | 21.3 | 10.1 | 56.9 | 6.03 | 4.84 | 8.7 |
+  | 30 views | 6.06 | 0.562 | 0.858 | 27.1 | 10.1 | 66.5 | 7.02 | 6.96 | 9.0 |
+
+- Rig: 24 views, by the fixed rule. 30 views lose to 24 on Chamfer, on F1@0.01 and on Chamfer for 11 of the 12 shapes.
+  Paired, 24 minus 12 views:
+  - Chamfer +0.55 ± 0.33;
+  - F1@0.01 level;
+  - outliers +6.3 points;
+  - unobserved surface -2.6 points.
+  This is flagged for Fahad in `docs/status.md`.
+- At 30 views VGGT's camera RMS is above 0.05 on 7 of 12 shapes; at the other rigs it is on at most 1. VGGT's training
+  config samples 2 to 24 images per scene.
+- Reproduction: same cameras as set B, Grid instead of Mac renders.
+  - Mean Chamfer changes by -0.45 (8 views) and -0.47 (12 views), and by up to 2.5 on one shape.
+  - Check jobs 43643762, 43643764 and 43643765, on thingi_77949 and thingi_697228 at 12 views:
+    - On the Mac renders, today's code reproduces the 6 Dec numbers exactly on an L40S, and within 0.1 on an H200.
+    - On the Grid renders it gives today's numbers on both GPUs.
+  - So the images cause the change, through VGGT's cameras: on thingi_697228 at 12 views the camera RMS goes from
+    0.022 to 0.115.
+  - Check outputs: `outputs/thingi_{77949,697228}_{chk12old,chk12old_h200,chk12new_l40s}`.
+- VGGT timing: the first VGGT process in a job paid about 3 s more. An untimed one-image pass fixes it (ad2dc21).
+- Takeaway: 24 views give the most coverage, while 30 views break VGGT's cameras. Neither beats 12 views on Chamfer,
+  because the TSDF keeps the errors of every view, so outliers rise with the number of views.
 
 ### 2026-12-10  routeA2_smoke (step 2 smoke tests: every variant path, 2,000 iterations, before the array)
 - Command: `slurm/routeA2_smoke.sbatch`. Job 43643607 (H200 via reqp, training only), 43643633 (+ TS+ render.py and
