@@ -98,6 +98,17 @@ def silhouette_split(run: Path, scene: Path, masks: Path) -> dict:
             "bg_painted": float(np.mean(painted))}
 
 
+SHARED_MIB = 3500     # GPU memory in use above this = the run shared its GPU (alone: 1.5-2.2 GB; 4 runs of
+                      # slurm/routeA2_packed.sbatch: 5-6 GB), so its training time is not that of a run alone
+
+
+def gpu_shared(run: Path) -> bool | None:
+    """Did the run share its GPU with other runs? From its 1 Hz nvidia-smi trace (memory.used of the whole GPU)."""
+    f = run / "gpu_mem_mib.txt"
+    mib = [float(x) for x in f.read_text().split() if x.replace(".", "", 1).isdigit()] if f.exists() else []
+    return max(mib) > SHARED_MIB if mib else None
+
+
 def ar10(hist: dict) -> float:
     """Share of triangles with aspect ratio >= 10 (last bin of photo2mesh.eval.mesh_stats.AR_BINS)."""
     return float(list(hist.values())[-1])
@@ -144,6 +155,8 @@ def load(root: Path, tokens: list[str], variants: list[str]) -> dict:
                     "neighbour_cos": m.get("neighbour_cos") if m else None,
                     "disp_over_noise": m.get("disp_mean_over_noise_reference") if m else None,
                     "train_min": tr["train_s"] / 60, "gpu_gib": tr["gpu_peak_reserved_gib"],
+                    "gpu_shared": gpu_shared(run),
+                    "train_min_alone": tr["train_s"] / 60 if gpu_shared(run) is False else None,
                     "smooth_lambda": tr.get("smooth_lambda"), "grad_rms_calib": tr.get("grad_rms_calib"),
                     "edge_median": tr.get("edge_median"), "psnr_peak": peak.get("test_psnr"),
                     "psnr_peak_iter": peak.get("iteration"), "curve": curve,
@@ -189,7 +202,7 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
     hdr = ("| variant | n | held-out PSNR | gain over frozen | PSNR on the object | error outside the object % | SSIM | "
            "LPIPS | Chamfer after / before | F1@0.01 after | "
            "NC after | flipped faces % | AR >= 10 % | area / start | vertex move (% of size) | move / noise ref. | "
-           "neighbour cos | train min |")
+           "neighbour cos | train min (GPU alone) |")
     sep = "|---|" + "---|" * 17
 
     def row(v: str, rows: list[dict]) -> str:
@@ -199,7 +212,7 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
                 f"{p('CD_ratio', 3)} | "
                 f"{p('F1_after', 3)} | {p('NC_after', 3)} | {p('flipped', 1, 100)} | {p('ar10_after', 1, 100)} | "
                 f"{p('area_over_start')} | {p('disp_mean', 2)} | {p('disp_over_noise')} | {p('neighbour_cos')} | "
-                f"{p('train_min', 1)} |")
+                f"{p('train_min_alone', 1)} |")
 
     L += [f"### All variants: mean over {len(proc)} shapes x 2 start meshes (procedural texture)", "",
           "Held-out = the 8 views of `data/scenes_heldout` (no run trains on them), TS+'s own render.py + metrics.py. "
@@ -302,6 +315,10 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
     L += ["", "### Every run", "",
           "| shape | start | variant | V / T | PSNR | SSIM | LPIPS | Chamfer before -> after | F1@0.01 after | flipped % | "
           "area / start | train min |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    if any(r.get("gpu_shared") for r in R.values()):
+        L[-2:-2] = ["Train min with * : the run shared its GPU with 3 other runs (`slurm/routeA2_packed.sbatch`, when only "
+                    "one GPU was free), which makes training about 2.5x slower; the per-variant tables average only "
+                    "the runs that had a GPU (L40S or H200) to themselves. Scores do not depend on it.", ""]
     for t in tokens:
         for i in STARTS:
             for v in variants:
@@ -310,7 +327,7 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
                     L.append(f"| {token_dir(Path('.'), t)[0]}{' (patches)' if t.endswith('p') else ''} | {i} | {v} | "
                              f"{r['V']:,} / {r['T']:,} | {f2(r['PSNR'])} | {f2(r['SSIM'], 3)} | {f2(r['LPIPS'], 3)} | "
                              f"{r['CD_before']:.3f} -> {r['CD_after']:.3f} | {r['F1_after']:.3f} | {100 * r['flipped']:.1f} | "
-                             f"{r['area_over_start']:.2f} | {r['train_min']:.1f} |")
+                             f"{r['area_over_start']:.2f} | {r['train_min']:.1f}{' *' if r.get('gpu_shared') else ''} |")
     return L
 
 
