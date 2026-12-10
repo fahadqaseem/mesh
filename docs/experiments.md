@@ -13,6 +13,11 @@ Plan of 10 Dec (Fahad; `docs/decisions.md`, 2026-12-10):
        variant, log entry.
 3. [ ] **Step 3, ShapeNet:** 5 objects from different categories with the 24-view rig, pipeline, then E1 and the best
        step 2 variant (the main before/after figure). Waits for Fahad's Hugging Face access (403 on 10 Dec).
+       Ready:
+       - download the candidate synsets (decisions.md, 10 Dec; about 2.3 GB);
+       - run `scripts/shapenet_screen.py` (CPU job);
+       - run `prep_dataset.py --ids <pick.txt>` with the rig flags, plus the held-out views;
+       - then the pipeline and Route A as in step 2.
 Earlier items still open:
 4. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
        `docs/meshflow_training_plan.md` (design only; evaluation objects excluded from every training split). No
@@ -50,6 +55,46 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-10  shapenet_screen (step 3 prep while ShapeNet access is pending; stand-in checks only)
+- Goal: pick step 3's 5 ShapeNet objects by the plan's criteria as soon as access arrives:
+  - different categories;
+  - clearly different part colours;
+  - no hidden interior parts;
+  - the 24-view rig.
+  `prep_dataset.py` only picked at random.
+- New: `scripts/shapenet_screen.py` (render env, CPU job). Per candidate model, in the renders' frame:
+  - colour groups: face colours as the renders bake them, grouped in CIELAB; groups of at least 5% of the area, at
+    least 25 apart;
+  - enclosed share: surface that none of 100 cameras on a sphere sees (pyrender depth test);
+  - unseen share for the 24-view rig;
+  - faces and parts;
+  - a thumbnail and a contact sheet per synset, and a suggested pick (`pick.txt`).
+  `prep_dataset.py --ids pick.txt` renders the picked objects and appends them to
+  `configs/eval_exclusion_shapenet.txt` (the list MeshFlow training must drop).
+- Found and fixed on the way (both would have hit step 3):
+  1. `render_views.baked_copy` painted a material without UVs in default grey (trimesh's `to_color()` drops the
+     material colour). Untextured ShapeNet parts are common. It now uses the material's flat colour.
+  2. pyrender always culls back faces in depth-only passes, whatever the flags (`renderer.py`,
+     `_bind_and_draw_primitive`), and its shaders do not light back faces. A mesh with inconsistent winding (common in
+     ShapeNet) would show holes, or dark faces with `SKIP_CULL_FACES`. New `render_views.two_sided` draws every face
+     with both windings; `--two-sided` is on for ShapeNet in `prep_dataset.py`. Thingi10K scenes are unaffected (no
+     flag; STL winding is consistent).
+- Check: jobs 43643798 (before the fixes) and 43643802 (after), on stand-ins in a ShapeNet layout:
+
+  | stand-in | colour groups | enclosed | unseen by the rig |
+  |---|---|---|---|
+  | inner box sealed in an outer box with flipped winding | 80% / 20% | 0.198 (expected 0.200) | 0.324 (expected 0.333) |
+  | three separate boxes, red / green / blue | 3 x 33% | 0 | 0 |
+  | two-colour textured cube | 50% / 49% | 0 | 0.154 (the bottom face: the -10 degree ring sits above it) |
+  | empty file | recorded as an error | | |
+
+  Before the fixes, the flat colours came out grey (1 group) and the sealed box counted as seen.
+  - Thumbnails of the flipped-winding box render solid and lit.
+  - Tests: 61 pass, 6 of them new: Lab conversion, colour groups, depth test, sphere poses, baked flat colour,
+    two-sided faces, exclusion list.
+- Not available: ShapeNet's official train/val/test split file is not in the Hugging Face repo (55 synset zips,
+  README, DATA.md). The exclusion list is the guard against training on evaluation objects.
 
 ### 2026-12-10  rigs (step 1 of the plan of 10 Dec: set B at 8 / 12 / 24 / 30 views, and the rig for steps 2 and 3)
 - Command: `slurm/rigs.sbatch`, array 43643556 with one task per shape. Task 0 was rerun as 43643676 after the VGGT

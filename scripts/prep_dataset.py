@@ -3,6 +3,9 @@
 Usage:
     python scripts/prep_dataset.py --dataset shapenet --root data/shapenet_raw [--n 3] [--seed 0] [--list-only]
     python scripts/prep_dataset.py --dataset toys4k --root data/toys4k_raw/toys4k_obj_files [--n 3] [--seed 0]
+    python scripts/prep_dataset.py --dataset shapenet --root data/shapenet_raw --ids outputs/shapenet_screen/pick.txt
+(--ids: explicit <category>/<model id> list, e.g. from scripts/shapenet_screen.py; ShapeNet objects that are rendered
+are appended to configs/eval_exclusion_shapenet.txt, which MeshFlow training must drop.)
 Picks n models at random (seeded; one per category first, so the pick spans categories), writes the list to
 configs/<dataset>_shapes.txt and renders each one with scripts/render_views.py (one process per shape) into
 data/scenes/<dataset>_<category>_<id>/images_tex: 16 views (two rings of 8, 20° and 50°), 518 px, white background,
@@ -75,6 +78,20 @@ def describe(path: Path) -> str:
     return f"{len(m.faces):,} faces, {parts} parts, watertight={m.is_watertight}"
 
 
+def add_exclusions(path: Path, ids: list[str]) -> list[str]:
+    """Append ShapeNet <synset>/<model id> entries to the evaluation exclusion list (kept sorted, no duplicates);
+    returns the entries that were new."""
+    head = ("# ShapeNet objects used for evaluation (<synset>/<model id>). They never enter MeshFlow training: the data\n"
+            "# loader drops these IDs from every split (docs/meshflow_training_plan.md; Fahad, 10 Dec). Append only.\n")
+    old = [s.strip() for s in path.read_text().splitlines()] if path.exists() else []
+    have = {s for s in old if s and not s.startswith("#")}
+    new = [s for s in ids if s not in have]
+    if new or not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(head + "".join(f"{s}\n" for s in sorted(have | set(new))))
+    return new
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", choices=["shapenet", "toys4k"], required=True)
@@ -83,6 +100,12 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--list-only", action="store_true", help="write the list, do not render")
     ap.add_argument("--scenes", default="data/scenes")
+    ap.add_argument("--ids", default="",
+                    help="explicit models instead of the random pick: a file of <category>/<model id> lines "
+                         "(e.g. the pick.txt of scripts/shapenet_screen.py) or a comma-separated list")
+    ap.add_argument("--exclusion-list", default="configs/eval_exclusion_shapenet.txt",
+                    help="ShapeNet evaluation objects are appended here; MeshFlow training drops every ID listed "
+                         "(docs/meshflow_training_plan.md, Fahad 10 Dec)")
     ap.add_argument("--render-args", default="",
                     help='extra flags for scripts/render_views.py, e.g. "--preset grid --masks --n 8 --elevations 20,50,-10"')
     args = ap.parse_args()
@@ -90,11 +113,25 @@ def main() -> None:
     models = find_models(args.dataset, Path(args.root))
     if not models:
         raise SystemExit(f"no {args.dataset} models under {args.root} (see the layout in this script's docstring)")
-    chosen = pick(models, args.n, args.seed)
+    if args.ids:
+        src = Path(args.ids)
+        ids = [s.strip() for s in (src.read_text().splitlines() if src.is_file() else args.ids.split(","))]
+        ids = [s for s in ids if s and not s.startswith("#")]
+        by_id = {f"{c}/{i}": (c, i, p) for c, i, p in models}
+        missing = [s for s in ids if s not in by_id]
+        if missing:
+            raise SystemExit(f"not under {args.root}: {', '.join(missing)}")
+        chosen = [by_id[s] for s in ids]
+    else:
+        chosen = pick(models, args.n, args.seed)
     lst = Path(f"configs/{args.dataset}_shapes.txt")
     lst.write_text("".join(f"{scene_name(args.dataset, c, i)}\t{p}\n" for c, i, p in chosen))
     print(f"[prep] {len(models):,} models in {len({m[0] for m in models})} categories; picked {len(chosen)} -> {lst}")
-    flags = ["--up", "y", "--texture", "original" if args.dataset == "shapenet" else "procedural"]
+    if args.dataset == "shapenet" and not args.list_only:
+        add_exclusions(Path(args.exclusion_list), [f"{c}/{i}" for c, i, _ in chosen])
+    # ShapeNet: own materials, and faces drawn two-sided (inconsistent winding would show holes; render_views.two_sided)
+    flags = ["--up", "y", "--texture", "original", "--two-sided"] if args.dataset == "shapenet" else \
+        ["--up", "y", "--texture", "procedural"]
     for c, i, p in chosen:
         name = scene_name(args.dataset, c, i)
         print(f"[prep] {name}: {describe(p)}")

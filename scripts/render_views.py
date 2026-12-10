@@ -147,7 +147,13 @@ def baked_copy(geom: trimesh.Trimesh, max_edge: float = 0.015, max_faces: int = 
     image = getattr(getattr(vis, "material", None), "image", None) if vis.kind == "texture" else None
     if image is None or getattr(vis, "uv", None) is None:
         out = geom.copy()
-        out.visual = vis.to_color() if vis.kind == "texture" else vis
+        if vis.kind == "texture":
+            # a material without a usable texture: its flat colour on every face (trimesh's to_color() drops the
+            # material colour when there are no UVs and returns the default grey)
+            colour = np.asarray(getattr(vis.material, "main_color", [102, 102, 102, 255]), np.uint8)
+            out.visual = trimesh.visual.ColorVisuals(out, face_colors=np.tile(colour, (len(out.faces), 1)))
+        else:
+            out.visual = vis
         return out
     v, f, uv = geom.vertices, geom.faces, np.asarray(vis.uv, np.float64)
     while len(f) * 4 <= max_faces:
@@ -158,6 +164,24 @@ def baked_copy(geom: trimesh.Trimesh, max_edge: float = 0.015, max_faces: int = 
         uv = attrs["uv"]
     cols = trimesh.visual.uv_to_color(uv, image)
     return trimesh.Trimesh(v, f, vertex_colors=cols, process=False)
+
+
+def two_sided(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    """Every face twice, the second with reversed winding, keeping vertex or face colours.
+
+    pyrender culls back faces in depth-only passes whatever the flags (renderer.py, _bind_and_draw_primitive) and its
+    shaders do not flip the normal of a back face, so a mesh with inconsistent winding (common in ShapeNet) shows
+    holes, or dark faces with RenderFlags.SKIP_CULL_FACES. With both windings, exactly one copy of each face faces any
+    camera and is lit with its own normal.
+    """
+    faces = np.vstack([mesh.faces, mesh.faces[:, ::-1]])
+    vis = mesh.visual
+    if vis.kind == "face":
+        fc = np.asarray(vis.face_colors)
+        return trimesh.Trimesh(mesh.vertices, faces, face_colors=np.vstack([fc, fc]), process=False)
+    if vis.kind == "vertex":
+        return trimesh.Trimesh(mesh.vertices, faces, vertex_colors=np.asarray(vis.vertex_colors), process=False)
+    return trimesh.Trimesh(mesh.vertices, faces, process=False)
 
 
 def main() -> None:
@@ -179,6 +203,8 @@ def main() -> None:
     ap.add_argument("--ambient", type=float, default=0.3, help="ambient light level")
     ap.add_argument("--masks", action="store_true", help="also write <out>_masks/mask_<i>.png (alpha, 0-255)")
     ap.add_argument("--patch-cells", type=int, default=24, help="Voronoi cells of --texture patches")
+    ap.add_argument("--two-sided", action="store_true",
+                    help="draw every face with both windings (meshes with inconsistent winding, e.g. ShapeNet)")
     ap.add_argument("--poses-name", default="gt_cam_poses.npy",
                     help="file name of the poses in the scene dir; anything else leaves gt_transform.json alone")
     ap.add_argument("--preset", choices=["none", "grid"], default="none",
@@ -204,11 +230,12 @@ def main() -> None:
         for geom in src.dump(concatenate=False):
             g = geom.copy()
             g.apply_transform(m)
-            scene.add(pyrender.Mesh.from_trimesh(baked_copy(g), smooth=False))
+            part = baked_copy(g)
+            scene.add(pyrender.Mesh.from_trimesh(two_sided(part) if args.two_sided else part, smooth=False))
     else:
         render_mesh = (textured_copy(mesh, args.seed) if args.texture == "procedural" else
                        patched_copy(mesh, args.seed, args.patch_cells) if args.texture == "patches" else mesh)
-        scene.add(pyrender.Mesh.from_trimesh(render_mesh, smooth=False))
+        scene.add(pyrender.Mesh.from_trimesh(two_sided(render_mesh) if args.two_sided else render_mesh, smooth=False))
     cam = pyrender.PerspectiveCamera(yfov=np.deg2rad(40))
     ss = max(1, args.supersample)
     renderer = pyrender.OffscreenRenderer(args.size * ss, args.size * ss)
