@@ -18,7 +18,8 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-10.
   - Conda env `~/mesh/.envs/p2m`: torch 2.6.0+cu124, Open3D 0.20.0 (conda-forge). 46 tests pass.
   - Device configurable, default `cuda`; MPS paths removed; msplat 3DGS scripts marked legacy.
   - VGGT-1B and MeshFlow checkpoints in `ckpt/`, pinned to Hugging Face commits; L40S smoke test passes.
-- **Set B reproduces the Mac** (24 runs, 14 min on one L40S):
+- **Set B reproduces the Mac** (24 runs, 15 min 22 s of job time on one L40S: 22 runs in 13 min 43 s plus 2 in a
+  test job; the Mac took about the same, ~14.7 min: `docs/results/2026-12-10_mac_vs_grid_runtime.md`):
   - 8 views: Chamfer 5.58 vs 5.58, F1@0.01 0.469 vs 0.469, outliers > 0.02 23.9% vs 23.9%.
   - 12 views over three rings: Chamfer 5.30 vs 5.29, F1@0.01 0.570 vs 0.570, outliers 17.3% vs 17.4%.
   - 23 of 24 per-shape Chamfer differences <= 0.10 (the 5k-point pick alone moves Chamfer by 0.01-0.10 std).

@@ -4,14 +4,20 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 
 ## Next up
 0. [x] **Grid move (6 Dec): all six steps done,** set B reproduces the Mac (setb_grid entry); merged into main 6 Dec.
-1. [ ] Triangle Splatting+ from a MeshFlow mesh (Nov 20 decision): design done 6 Dec,
-       `docs/ts_plus_meshflow_adapter.md` (patch points, flags, Blender-format input, metrics, runs E1-E4). Next: implement
-       the adapter, smoke test on one shape; open questions for Prof. Zhong in that doc.
-2. [ ] 20 to 30 views per object (Nov 20 decision): choose the rig, rerun set B; pilot TSDF min_views 2 for floaters.
-3. [ ] ShapeNet next (Nov 20 decision): Fahad requests access, then `scripts/prep_dataset.py --n 3` on the real files.
-4. [ ] MeshFlow retraining at ~10K points: find or write training code (none in the public repo).
-5. [ ] Points-stage Gaussians, if any: Gaussian Surfels (Dai et al. 2024) only. Gaussian gap fill is off the main path.
-6. [ ] Unseen surface (the rig never sees the underside): views from below.
+1. [ ] **Route A (Dec 7 decision):** Triangle Splatting+ from the MeshFlow mesh, faces fixed, vertices move. Adapter
+       implemented 10 Dec (`scripts/tsplus_prep.py`, `tsplus_normals.py`, `tsplus_from_mesh.py`, `tsplus_mesh_eval.py`,
+       `tsplus_report.py`, `slurm/tsplus_routeA.sbatch`); E1 (vertices frozen) and E2 (vertices move) on thingi_105924,
+       thingi_697228, thingi_77949, start meshes from the TSDF cloud and from clean GT points; smoke job 43642739, full
+       job 43642756. Next: report `docs/results/2026-12-10_routeA_tsplus.md` for the 11 Dec meeting.
+2. [ ] Shape smoothing term for Route A (Dec 7 decision), after the E1/E2 results.
+3. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
+       `docs/meshflow_training_plan.md` (10 Dec, design only). No training yet.
+4. [ ] ShapeNet with 20 to 30 views per object, on the Grid (Dec 7 decision; replaces the Nov 20 "20-30 views" and
+       "ShapeNet next" items): Fahad requests access, then `scripts/prep_dataset.py --n 3` on the real files.
+5. [ ] Fallback, only if Route A shows no improvement (Dec 7 decision): dense TS+, then simplification.
+6. [ ] Points-stage Gaussians, if any: Gaussian Surfels (Dai et al. 2024) only. Gaussian gap fill is off the main path.
+7. [ ] Unseen surface (the rig never sees the underside): views from below.
+Done 10 Dec: Mac vs Grid runtime of set B (Prof. Zhong's question), `docs/results/2026-12-10_mac_vs_grid_runtime.md`.
 Done 20 Nov: the Friday meeting (methods.pdf, equal count, outliers, seeded 4K, follow-ups); 1 Dec: answers to the
 20 Nov questions.
 
@@ -38,13 +44,27 @@ Next:
 
 ## Runs
 
+### 2026-12-10  runtime_mac_vs_grid (set B runtime, Mac vs Grid; Prof. Zhong's question of 7 Dec)
+Goal: compare the Mac's time for the 24 set B runs (12 shapes x 8 views / 12 views over three rings) with the Grid's.
+Input: logs only. Mac: `outputs/mac_archive` (mem_guard seconds, dense_queue/status.tsv, file times). Grid: file times of
+the set B runs (jobs 43616847, 43616848).
+Config: no runs. Command: `python scripts/runtime_mac_vs_grid.py` (CPU, seconds).
+Result: Grid 898 s of runs, 922 s of job time (15 min 22 s). Mac 809 s logged, about 881 s (14.7 min) with its unlogged
+stages filled by its own means. VGGT 1.5x (8 views) and 1.8x (12 views) faster on the L40S. CPU stages 1.2-1.9x slower
+on the Grid node. Report: `docs/results/2026-12-10_mac_vs_grid_runtime.md`.
+Notes / what I saw: the earlier "24 runs, 14 min" was 22 runs in 13 min 43 s plus 2 runs in a test job (corrected in
+status.md and the setb_grid entry). On the Grid, 12 views take only 1.5 s more than 8, so most of VGGT's 13-15 s is
+reloading the checkpoint in every run. Two heavy GT meshes (thingi_1146183, thingi_103356) dominate the scoring on both
+machines.
+Next: nothing needed. If set B is rerun often: load VGGT once per job, score on CPU nodes.
+
 ### 2026-12-06  setb_grid (set B reproduction on the Grid, step 4)
 Goal: check that the Grid gives the Mac's numbers (Fahad's 6 Dec plan, step 4).
 Input: 12 set B shapes; (a) 8 views 0,2,4,6,9,11,13,15 from data/scenes (= Mac `_dense`); (b) 12 views over three
 rings, + 17,19,21,23 from data/scenes_low (= Mac `_v12r3`). Renders byte-identical to the Mac's.
 Config: default.yaml (VGGT fp32, known focal, TSDF, 1M points, camera alignment), protocol v1 + exact-distance
 outliers (ds_report.score_new). Command: `sbatch slurm/setb_points.sbatch` (job 43616848, 13 min 43 s on one L40S
-for 24 runs), then `scripts/grid_compare.py`, `slurm/cd_spread.sbatch` (CPU, `scripts/cd_subsample_spread.py`).
+for 22 runs; thingi_84620's 2 runs were in test job 43616847, 1 min 39 s; corrected 10 Dec: 24 runs = 15 min 22 s), then `scripts/grid_compare.py`, `slurm/cd_spread.sbatch` (CPU, `scripts/cd_subsample_spread.py`).
 Result: 8 views Grid / Mac: Chamfer 5.58 / 5.58, F1@0.01 0.469 / 0.469, recall all @0.02 0.682 / 0.682, outliers
 > 0.02 23.9 / 23.9%. 12 views three rings: 5.30 / 5.29, 0.570 / 0.570, 0.797 / 0.797, 17.3 / 17.4%. Per shape 23 of
 24 Chamfer differences <= 0.10; thingi_1146183 8 views -0.17.
