@@ -1,6 +1,6 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10, 12:45. Next meeting: Fri 11 Dec, 1 pm.
+Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10, 13:40. Next meeting: Fri 11 Dec, 1 pm.
 
 ## Now (10 Dec, midday): plan of 10 Dec (replaces the earlier plan; `docs/decisions.md`)
 
@@ -23,9 +23,13 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
 - **Step 2, Route A variants on the 24-view rig: running** (submitted 11:42).
   - Jobs: prep 43643774; runs 43643775 (30 runs done by 12:34); report 43643776 (CPU).
   - At 12:30 only one GPU of galhp and gmsap was still ours (other jobs took the H200s). One TS+ run keeps an L40S
-    about half busy (1.1 GB of GPU memory), so the 66 remaining runs were resubmitted 4 per GPU as 43643898
-    (`slurm/routeA2_packed.sbatch`); the report now waits for them. Expected end about 15:00 on one GPU, sooner if
-    more free up. In packed runs the wall time includes the other runs on the GPU; the scores do not depend on it.
+    about half busy (1.1 GB of GPU memory), so the remaining runs were resubmitted 4 per GPU as 43643898
+    (`slurm/routeA2_packed.sbatch`): 16 runs in 4 batches of about 11 minutes.
+  - At 13:18 a higher-priority job took the GPU between two batches. The last 50 runs (46-95) now go through a queue
+    (`slurm/routeA2_queue.sbatch`, jobs 43644147): each job that gets a GPU keeps 4 runs going until the queue is
+    empty. The report (43643776) waits for them. About 2.3 hours on one GPU once one is free.
+  - Runs that shared a GPU train up to 2.5x slower; the report leaves them out of the per-variant training time
+    and stars them in the per-run table (found from each run's GPU memory trace). Scores do not depend on it.
   - Runs: thingi_105924, thingi_697228, thingi_77949 and thingi_105924 with colour patches, x 2 start meshes, x 12
     variants: E1, E1bg, E2, E2bg, E2bgslow, (a) x 2, (b), (c) x 2, Large Steps x 2.
   - Smoke tests passed (43643607, 43643633, 43643646, 43643687). The held-out curve's last point equals TS+'s

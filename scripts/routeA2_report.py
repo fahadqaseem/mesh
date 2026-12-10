@@ -98,15 +98,16 @@ def silhouette_split(run: Path, scene: Path, masks: Path) -> dict:
             "bg_painted": float(np.mean(painted))}
 
 
-SHARED_MIB = 3500     # GPU memory in use above this = the run shared its GPU (alone: 1.5-2.2 GB; 4 runs of
-                      # slurm/routeA2_packed.sbatch: 5-6 GB), so its training time is not that of a run alone
+SHARED_MIB = 2200     # median GPU memory in use above this = the run shared its GPU for most of its training, so its
+                      # time is not that of a run alone (median alone 1.1-1.8 GB; each other run adds 1.2-1.7 GB;
+                      # slurm/routeA2_packed.sbatch and routeA2_queue.sbatch run 4 at once)
 
 
 def gpu_shared(run: Path) -> bool | None:
     """Did the run share its GPU with other runs? From its 1 Hz nvidia-smi trace (memory.used of the whole GPU)."""
     f = run / "gpu_mem_mib.txt"
     mib = [float(x) for x in f.read_text().split() if x.replace(".", "", 1).isdigit()] if f.exists() else []
-    return max(mib) > SHARED_MIB if mib else None
+    return float(np.median(mib)) > SHARED_MIB if mib else None
 
 
 def ar10(hist: dict) -> float:
@@ -316,9 +317,10 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
           "| shape | start | variant | V / T | PSNR | SSIM | LPIPS | Chamfer before -> after | F1@0.01 after | flipped % | "
           "area / start | train min |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     if any(r.get("gpu_shared") for r in R.values()):
-        L[-2:-2] = ["Train min with * : the run shared its GPU with 3 other runs (`slurm/routeA2_packed.sbatch`, when only "
-                    "one GPU was free), which makes training about 2.5x slower; the per-variant tables average only "
-                    "the runs that had a GPU (L40S or H200) to themselves. Scores do not depend on it.", ""]
+        L[-2:-2] = ["Train min with * : the run shared its GPU with other runs, up to 4 at once (`slurm/routeA2_packed.sbatch`, "
+                    "`slurm/routeA2_queue.sbatch`, when only one GPU was free), which makes training up to 2.5x slower; "
+                    "the per-variant tables average only the runs that had a GPU (L40S or H200) to themselves. Scores "
+                    "do not depend on it.", ""]
     for t in tokens:
         for i in STARTS:
             for v in variants:
