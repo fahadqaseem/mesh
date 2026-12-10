@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -66,6 +67,35 @@ def token_dir(root: Path, tok: str) -> tuple[str, Path, bool]:
     return s, root / (f"{s}_patch" if patch else s), patch
 
 
+def silhouette_split(run: Path, scene: Path, masks: Path) -> dict:
+    """Held-out error inside and outside the true silhouette, from TS+'s saved test renders (latest ours_<it>) and the
+    alpha masks of the held-out renders (> 0.5 = object): the share of the squared error that falls on true background,
+    PSNR over the object's pixels only, and the share of true-background pixels the render paints non-white (any
+    channel below 0.9). With the faces fixed, leftover triangles outside the object cannot be pruned; a white training
+    background lets them turn white, a random one does not."""
+    outs = sorted(run.glob("test/ours_*"), key=lambda q: int(q.name.split("_")[-1]))
+    tf = scene / "transforms_test.json"
+    if not outs or not tf.exists() or not masks.exists():
+        return {}
+    d = outs[-1]
+    rgb = lambda q: np.asarray(Image.open(q).convert("RGB"), np.float64) / 255.0
+    err_in = err_out = 0.0
+    psnr_fg, painted = [], []
+    for k, fr in enumerate(json.loads(tf.read_text())["frames"]):
+        r, g = rgb(d / "renders" / f"{k:05d}.png"), rgb(d / "gt" / f"{k:05d}.png")
+        idx = int(re.search(r"(\d+)$", Path(fr["file_path"]).name).group(1))
+        m = Image.open(masks / f"mask_{idx:03d}.png").convert("L")
+        if m.size != (r.shape[1], r.shape[0]):
+            m = m.resize((r.shape[1], r.shape[0]), Image.BILINEAR)
+        fg = np.asarray(m, np.float64) / 255.0 > 0.5
+        se = ((r - g) ** 2).mean(-1)
+        err_in, err_out = err_in + se[fg].sum(), err_out + se[~fg].sum()
+        psnr_fg.append(-10 * np.log10(max(se[fg].mean(), 1e-12)))
+        painted.append(float((r[~fg] < 0.9).any(-1).mean()))
+    return {"err_out_share": err_out / max(err_in + err_out, 1e-12), "PSNR_fg": float(np.mean(psnr_fg)),
+            "bg_painted": float(np.mean(painted))}
+
+
 def ar10(hist: dict) -> float:
     """Share of triangles with aspect ratio >= 10 (last bin of photo2mesh.eval.mesh_stats.AR_BINS)."""
     return float(list(hist.values())[-1])
@@ -74,9 +104,10 @@ def ar10(hist: dict) -> float:
 def load(root: Path, tokens: list[str], variants: list[str]) -> dict:
     R = {}
     for tok in tokens:
-        s, d, _ = token_dir(root, tok)
+        s, d, patch = token_dir(root, tok)
         if not d.exists():
             continue
+        masks = Path("data/scenes_heldout") / s / ("images_patch_masks" if patch else "images_tex_masks")
         g, gt_area = None, None                                       # GT mesh, read once per shape
         for inp in STARTS:
             for v in variants:
@@ -116,7 +147,8 @@ def load(root: Path, tokens: list[str], variants: list[str]) -> dict:
                     "psnr_peak_iter": peak.get("iteration"), "curve": curve,
                     "geo_curve": ev.get("geometry_curve") or [],
                     "colour_boundary": ev.get("colour_boundary"), "where": ev.get("where"),
-                    "V": ev["connectivity"]["V"], "T": ev["connectivity"]["T"], "scene": ev["scene"]}
+                    "V": ev["connectivity"]["V"], "T": ev["connectivity"]["T"], "scene": ev["scene"],
+                    **silhouette_split(run, d / "scene", masks)}
     for (tok, inp, v), r in R.items():                               # paired: same shape, start and background
         b = R.get((tok, inp, frozen_base(v)))
         r["PSNR_gain"] = (r["PSNR"] - b["PSNR"]) if b and r["PSNR"] is not None and b["PSNR"] is not None else None
@@ -150,14 +182,16 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
     proc = [t for t in tokens if not t.endswith("p")]
     patch = [t for t in tokens if t.endswith("p")]
     L = []
-    hdr = ("| variant | n | held-out PSNR | gain over frozen | SSIM | LPIPS | Chamfer after / before | F1@0.01 after | "
+    hdr = ("| variant | n | held-out PSNR | gain over frozen | PSNR on the object | error outside the object % | SSIM | "
+           "LPIPS | Chamfer after / before | F1@0.01 after | "
            "NC after | flipped faces % | AR >= 10 % | area / start | vertex move (% of size) | move / noise ref. | "
            "neighbour cos | train min |")
-    sep = "|---|" + "---|" * 15
+    sep = "|---|" + "---|" * 17
 
     def row(v: str, rows: list[dict]) -> str:
         p = lambda k, d=2, s=1.0: "-" if mean(rows, k) is None else f"{mean(rows, k) * s:.{d}f}"
-        return (f"| {VARIANTS[v][0]} | {len(rows)} | {p('PSNR')} | {p('PSNR_gain')} | {p('SSIM', 3)} | {p('LPIPS', 3)} | "
+        return (f"| {VARIANTS[v][0]} | {len(rows)} | {p('PSNR')} | {p('PSNR_gain')} | {p('PSNR_fg')} | "
+                f"{p('err_out_share', 0, 100)} | {p('SSIM', 3)} | {p('LPIPS', 3)} | "
                 f"{p('CD_ratio', 3)} | "
                 f"{p('F1_after', 3)} | {p('NC_after', 3)} | {p('flipped', 1, 100)} | {p('ar10_after', 1, 100)} | "
                 f"{p('area_over_start')} | {p('disp_mean', 2)} | {p('disp_over_noise')} | {p('neighbour_cos')} | "
@@ -168,7 +202,10 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
           "Chamfer (protocol v1, x100 frame) of the mesh after training over the start mesh's: below 1 = closer to the "
           "true surface. Gain over frozen = held-out PSNR minus that of the frozen run with the same shape, start and "
           "background (E1 for E2, E1 + random background for the others), paired per run: what moving the vertices "
-          "adds. Flipped = faces whose normal reversed against the start. Area / start = surface area after "
+          "adds. PSNR on the object = over the pixels inside the true silhouette only (alpha masks of the held-out "
+          "renders); error outside the object = share of the held-out squared error on true background, where leftover "
+          "triangles show (faces are fixed, so they cannot be pruned; with a white training background they can turn "
+          "white, with a random one they cannot). Flipped = faces whose normal reversed against the start. Area / start = surface area after "
           "over before (folds and fly-away triangles add area). Move / noise ref. = mean vertex move over the mean move "
           "of a pure Adam random walk at that variant's learning rate (1 = indistinguishable from noise). Neighbour "
           "cos = mean cosine between the moves of the two ends of each edge (0 = unrelated, 1 = rigid).", "", hdr, sep]
