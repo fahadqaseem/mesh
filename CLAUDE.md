@@ -51,7 +51,8 @@ multi-view photos
     decks and notes: no runs there (disk nearly full).
   - Heavy work (VGGT, MeshFlow, Triangle Splatting, builds) runs as **Slurm jobs**, never on the VS Code login node.
     GPU jobs: `--partition=galhp --qos=gpu --gres=gpu:nvidia_l40s:1`; CPU jobs and env builds: `--partition=mdtp
-    --qos=primary`. Jobs source `slurm/common.sh`; logs go to `logs/`.
+    --exclude=mdt25 --qos=primary` (mdt25, the VS Code node, is itself in mdtp and Slurm does place jobs there). Jobs
+    source `slurm/common.sh`; logs go to `logs/`.
   - Envs are conda prefixes in `.envs/` (pipeline `.envs/p2m`, Triangle Splatting `.envs/tsplus`, `.envs/ts`), built
     by `slurm/setup_env.sbatch` / `slurm/ts_setup.sbatch`. Keep this project separate from other projects in the home
     folder (own envs, own folder).

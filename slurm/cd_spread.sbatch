@@ -1,6 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=p2m-cd-spread
 #SBATCH --partition=mdtp
+# mdt25 (the VS Code node) is in mdtp: no jobs there (CLAUDE.md, Grid rules)
+#SBATCH --exclude=mdt25
 #SBATCH --qos=primary
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G

@@ -28,7 +28,7 @@ else
         --export=ALL,MODE=run slurm/routeA2.sbatch)
   how="${PAR:-8} at a time"
 fi
-Q=$(sb report --parsable --dependency=afterany:$R --job-name=p2m-routeA2-report --partition=mdtp --qos=primary \
+Q=$(sb report --parsable --dependency=afterany:$R --job-name=p2m-routeA2-report --partition=mdtp --exclude=mdt25 --qos=primary \
       --cpus-per-task=4 --mem=32G --time=01:00:00 --output=logs/%x-%j.out --export=ALL,MODE=report \
       --wrap "bash slurm/routeA2.sbatch")
 echo "[routeA2] rig $RIG: prep $P (${#TOK[@]} tasks), runs $R ($N runs, $how), report $Q"

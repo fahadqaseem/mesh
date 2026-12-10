@@ -1,6 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=ts-setup
 #SBATCH --partition=mdtp
+# mdt25 (the VS Code node) is in mdtp: no jobs there (CLAUDE.md, Grid rules)
+#SBATCH --exclude=mdt25
 #SBATCH --qos=primary
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=48G
