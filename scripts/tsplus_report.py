@@ -40,10 +40,18 @@ def noise_reference(lr0: float, iterations: int, start: int = 1000, max_steps: i
     return float(np.sqrt((lr ** 2).sum()) * np.sqrt(8 / np.pi))
 
 
-def motion(init: Path, run: Path, ev: dict) -> dict | None:
+def tri_area(v: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """Area of every triangle."""
+    t = v[f]
+    return 0.5 * np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1)
+
+
+def motion(init: Path, run: Path, ev: dict, gt_area: float | None = None) -> dict | None:
     """Is the E2 vertex motion a coherent field or per-vertex noise? Lengths in world units and in start edge lengths;
     mean cosine between the displacements of the two ends of every edge (0 = unrelated, 1 = rigid), against the same
-    for randomly re-paired vertices; the pure-noise reference of noise_reference()."""
+    for randomly re-paired vertices; the pure-noise reference of noise_reference(). Also the surface area of the start
+    and E2 meshes over the GT area (folds add area), and the share of the E2 area that TS+'s final clean-up would
+    delete (triangles never in front in any training view)."""
     if not (init.exists() and (run / "tsplus_mesh.npz").exists()):
         return None
     a, b = np.load(init), np.load(run / "tsplus_mesh.npz")
@@ -60,7 +68,13 @@ def motion(init: Path, run: Path, ev: dict) -> dict | None:
     cos = (d[i] * d[j]).sum(1) / (n[i] * n[j])
     cos_rand = (d[k] * d[j]).sum(1) / (np.maximum(n[k], 1e-30) * n[j])
     ref = noise_reference(ev["lr_triangles_points_init"], ev["iterations"])
-    return {"edge_median": edge, "disp_mean": float(n.mean()), "disp_median_edges": float(np.median(n) / edge),
+    a0, a1 = tri_area(v0, f), tri_area(v1, f)
+    cw = run / "cleanup_would_delete.npy"
+    hidden = float(a1[np.load(cw)].sum() / a1.sum()) if cw.exists() else None
+    area = {"area_start": float(a0.sum()), "area_e2": float(a1.sum()), "area_e2_hidden_share": hidden,
+            "gt_area": gt_area, "area_start_over_gt": float(a0.sum() / gt_area) if gt_area else None,
+            "area_e2_over_gt": float(a1.sum() / gt_area) if gt_area else None}
+    return {**area, "edge_median": edge, "disp_mean": float(n.mean()), "disp_median_edges": float(np.median(n) / edge),
             "moved_over_one_edge": float((n > edge).mean()), "neighbour_cos": float(cos.mean()),
             "neighbour_cos_random_pairs": float(cos_rand.mean()), "noise_reference_mean": ref,
             "disp_mean_over_noise_reference": float(n.mean() / ref)}
@@ -83,7 +97,9 @@ def load(root: Path, shapes: list[str]) -> dict:
                 if f.exists():
                     out[(s, inp, e)] = json.loads(f.read_text())
                     if e == "E2":
-                        m = motion(root / s / f"init_{inp}.npz", root / s / f"{inp}_{e}", out[(s, inp, e)])
+                        g = load_mesh(Path("data/scenes_low") / s / "gt_normalized.ply")
+                        m = motion(root / s / f"init_{inp}.npz", root / s / f"{inp}_{e}", out[(s, inp, e)],
+                                   float(tri_area(np.asarray(g.vertices, np.float64), np.asarray(g.faces)).sum()))
                         if m:
                             out[(s, inp, e)]["motion"] = m
     return out
@@ -120,22 +136,26 @@ def tables(R: dict, shapes: list[str]) -> list[str]:
                      f"{m(b, 'PSNR'):.2f} | {m(b, 'SSIM'):.3f} | {m(b, 'LPIPS'):.3f} |")
 
     L += ["", "### Geometry against the true mesh (protocol v1; E1 keeps the start geometry, so start = E1)", "",
-          "| shape | start mesh | Chamfer start → E2 | NC start → E2 | F1@0.01 start → E2 | F1@0.02 start → E2 | "
-          "vertex-to-GT mean start → E2 | vertex-to-GT p95 start → E2 |", "|---|---|---|---|---|---|---|---|"]
+          "| shape | start mesh | Chamfer start → E2 | Hausdorff start → E2 | NC start → E2 | F1@0.01 start → E2 | "
+          "precision@0.01 start → E2 | recall@0.01 start → E2 | F1@0.02 start → E2 | "
+          "vertex-to-GT mean start → E2 | vertex-to-GT p95 start → E2 |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for s, inp in rows:
         b = R.get((s, inp, "E2"))
         if not b:
             continue
         x, y = b["before"], b["after"]
-        L.append(f"| {s} | {INPUTS[inp]} | {arrow(x['CD'], y['CD'])} | {arrow(x['NC'], y['NC'], 3)} | "
-                 f"{arrow(x['F1@0.01'], y['F1@0.01'], 3)} | {arrow(x['F1@0.02'], y['F1@0.02'], 3)} | "
+        L.append(f"| {s} | {INPUTS[inp]} | {arrow(x['CD'], y['CD'])} | {arrow(x['HD'], y['HD'], 1)} | {arrow(x['NC'], y['NC'], 3)} | "
+                 f"{arrow(x['F1@0.01'], y['F1@0.01'], 3)} | {arrow(x['P@0.01'], y['P@0.01'], 3)} | {arrow(x['R@0.01'], y['R@0.01'], 3)} | "
+                 f"{arrow(x['F1@0.02'], y['F1@0.02'], 3)} | "
                  f"{arrow(x['vert_gt_dist_mean'], y['vert_gt_dist_mean'])} | {arrow(x['vert_gt_dist_p95'], y['vert_gt_dist_p95'])} |")
     for inp in INPUTS:
         b = [R[(s, inp, "E2")] for s in shapes if (s, inp, "E2") in R]
         if len(b) == len(shapes):
             m = lambda k, w: float(np.mean([x[w][k] for x in b]))
             L.append(f"| **mean** | {INPUTS[inp]} | {arrow(m('CD', 'before'), m('CD', 'after'))} | "
+                     f"{arrow(m('HD', 'before'), m('HD', 'after'), 1)} | "
                      f"{arrow(m('NC', 'before'), m('NC', 'after'), 3)} | {arrow(m('F1@0.01', 'before'), m('F1@0.01', 'after'), 3)} | "
+                     f"{arrow(m('P@0.01', 'before'), m('P@0.01', 'after'), 3)} | {arrow(m('R@0.01', 'before'), m('R@0.01', 'after'), 3)} | "
                      f"{arrow(m('F1@0.02', 'before'), m('F1@0.02', 'after'), 3)} | "
                      f"{arrow(m('vert_gt_dist_mean', 'before'), m('vert_gt_dist_mean', 'after'))} | "
                      f"{arrow(m('vert_gt_dist_p95', 'before'), m('vert_gt_dist_p95', 'after'))} |")
@@ -216,14 +236,17 @@ def tables(R: dict, shapes: list[str]) -> list[str]:
           "noise at TS+'s vertex learning rate (0.0015 → 0.000015 world units per step, exponential, from iteration "
           "1,000; `noise_reference()` in `scripts/tsplus_report.py`).", "",
           "| shape | start mesh | median start edge | mean move | median move (edges) | vertices moved > 1 edge | "
-          "neighbour cos (random pairs) | noise reference mean move | mean move / reference |",
-          "|---|---|---|---|---|---|---|---|---|"]
+          "neighbour cos (random pairs) | noise reference mean move | mean move / reference | "
+          "surface area / GT area, start → E2 | E2 area never in front |",
+          "|---|---|---|---|---|---|---|---|---|---|---|"]
     for s, inp in rows:
         m = (R.get((s, inp, "E2")) or {}).get("motion")
         if m:
             L.append(f"| {s} | {INPUTS[inp]} | {m['edge_median']:.4f} | {m['disp_mean']:.4f} | {m['disp_median_edges']:.1f} | "
                      f"{100 * m['moved_over_one_edge']:.0f}% | {m['neighbour_cos']:.3f} ({m['neighbour_cos_random_pairs']:.3f}) | "
-                     f"{m['noise_reference_mean']:.4f} | {m['disp_mean_over_noise_reference']:.2f} |")
+                     f"{m['noise_reference_mean']:.4f} | {m['disp_mean_over_noise_reference']:.2f} | "
+                     f"{f2(m['area_start_over_gt'])} → {f2(m['area_e2_over_gt'])} | "
+                     f"{f2(None if m['area_e2_hidden_share'] is None else 100 * m['area_e2_hidden_share'], 0)}% |")
 
     L += ["", "### Normal supervision check (`scripts/tsplus_normal_check.py`)", "",
           "TS+ compares its rendered normal (camera frame, x right / y down / z forward, flipped to face the camera) "
