@@ -10,8 +10,8 @@ Plan of 10 Dec (Fahad; `docs/decisions.md`, 2026-12-10):
        with hard-edged colour patches, x 2 start meshes x 12 variants (E1, E1bg, E2, E2bg, E2bgslow, (a) x 2, (b),
        (c) x 2, Large Steps x 2) = 96 runs. Submitted 10 Dec: prep 43643774, runs 43643775 (8 at a time; 30
        done; 16 more 4 per GPU as 43643898 when only one GPU was free; the last 50 through a queue, 43644147),
-       report 43643776 (CPU) ->
-       `docs/results/2026-12-10_routeA2.md`. Then: interpretation, before/after figure of the best variant, log entry.
+       report 43643776 (CPU) -> `docs/results/2026-12-10_routeA2.md`. Then: interpretation, before/after figure of
+       the best variant, log entry.
 3. [ ] **Step 3, ShapeNet:** 5 objects from different categories with the 24-view rig, pipeline, then E1 and the best
        step 2 variant (the main before/after figure). Waits for Fahad's Hugging Face access (403 on 10 Dec).
        Ready, two commands:
