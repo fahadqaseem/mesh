@@ -33,16 +33,17 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
 ## Blocked
 
 - **Pushing to GitHub** needs VS Code connected (its credential helper), or Fahad pushing from a terminal with
-  credentials.
-- **Route A numbers** wait for a free L40S on galhp.
+  credentials. 13 commits of 10 Dec are local only.
 
 ## Next 3 steps
 
-1. **Route A results:** report and interpretation. E1 vs E2 on held-out PSNR, Chamfer at equal V and F, triangle
-   quality, and whether edges move toward creases or colour changes.
-2. **Shape smoothing term (Dec 7):** design it from E2's triangle quality (flips, aspect ratio).
-3. **MeshFlow S0 probe:** released weights at 10K and 20K tokens on set B, inference only, about 1 GPU-hour, once Prof.
-   Zhong agrees with the plan. ShapeNet prep when access arrives.
+1. **Shape smoothing term (Dec 7) for Route A, after Prof. Zhong picks the form.** E2 showed the motion is mostly
+   incoherent noise, so the term must stop that: (a) Laplacian on the displacement V - V0, (b) normal-only motion,
+   or (c) umbrella Laplacian on V; plus a vertex learning rate scaled to the edge length and a check for background
+   triangles. Same 3 shapes x 2 start meshes, about 4 min per run.
+2. **MeshFlow S0 probe:** released weights at 10K and 20K tokens on set B, inference only, about 1 GPU-hour, once Prof.
+   Zhong agrees with the plan (`docs/meshflow_training_plan.md`).
+3. **ShapeNet with 20 to 30 views** (Dec 7): prep when access arrives.
 
 ## Open questions
 
