@@ -92,6 +92,9 @@ def main() -> None:
         pts, normals, cols, mesh, info = tsdf_points(pred, cfg, cfg.get("tsdf"),
                                                      n=(cfg.get("tsdf") or {}).get("n_points") or cfg.get("max_points") or 200_000)
         info["vggt_s"] = None if args.reuse_raw else vggt_s
+        if not args.reuse_raw:                                  # split of vggt_s: checkpoint load vs inference; GPU peak
+            from photo2mesh.points import vggt_points
+            info.update({f"vggt_{k}": v for k, v in vggt_points.LAST_STATS.items()})
         info["peak_rss_gb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e9
         save_points_ply(out_dir / "points.ply", pts, normals=normals, colors=cols)
         mesh.export(out_dir / "tsdf_mesh.ply")

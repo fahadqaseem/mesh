@@ -43,6 +43,9 @@ def load_images(image_paths: list[str], img_size: int = 518):
     return torch.stack(out)
 
 
+LAST_STATS: dict = {}   # timing and memory of the last run_vggt call (load_s, infer_s, gpu_peak_*_gb, n_views)
+
+
 def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_size: int = 518,
              ckpt: str = "ckpt/vggt", device: str | None = None, dtype: str = "fp32") -> dict[str, np.ndarray]:
     """Run VGGT on a list of images of one object/scene (img_size: input width, see load_images).
@@ -71,8 +74,15 @@ def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_si
         raise ValueError("bf16 needs a CUDA GPU with compute capability >= 8 (L40S, H200); use dtype fp32")
     if ckpt.startswith(("ckpt", ".", "/")) and not Path(ckpt).is_dir():     # local path (else: a Hugging Face repo id)
         raise FileNotFoundError(f"VGGT checkpoint folder not found: {ckpt} (see README: hf download facebook/VGGT-1B)")
+    import time
+    cuda = device.startswith("cuda")
+    t0 = time.time()
     model = VGGT.from_pretrained(ckpt).to(device).eval()
     images = load_images(image_paths, img_size).to(device)    # (S, 3, H, W) in [0, 1]
+    if cuda:
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()                    # the peak below includes the weights already loaded
+    t1 = time.time()
 
     with torch.no_grad():
         if use_amp:
@@ -80,6 +90,12 @@ def run_vggt(image_paths: list[str], use_depth_unprojection: bool = True, img_si
                 pred = model(images)
         else:
             pred = model(images)
+    if cuda:
+        torch.cuda.synchronize()
+    LAST_STATS.clear()
+    LAST_STATS.update(n_views=len(image_paths), load_s=t1 - t0, infer_s=time.time() - t1,
+                      gpu_peak_allocated_gb=torch.cuda.max_memory_allocated() / 1e9 if cuda else None,
+                      gpu_peak_reserved_gb=torch.cuda.max_memory_reserved() / 1e9 if cuda else None)
 
     extrinsic, intrinsic = pose_encoding_to_extri_intri(pred["pose_enc"], images.shape[-2:])
     extrinsic, intrinsic = extrinsic[0].float().cpu().numpy(), intrinsic[0].float().cpu().numpy()

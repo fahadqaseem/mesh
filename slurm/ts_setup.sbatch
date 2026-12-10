@@ -67,6 +67,9 @@ if [ $VARIANT = tsplus ]; then
   # mmengine (Config) and, unguarded, mmcv 1.x's mmcv.utils (mono/utils/comm.py:8): mmcv 1.7.2 without compiled ops
   # (pure Python), built with setuptools<70 (its setup.py needs pkg_resources). xformers is optional there: not installed.
   $PIP install -q --only-binary :all: mmengine timm
+  # Large Steps (Nicolet et al. 2021) for the Route A smoothing variants (scripts/tsplus_from_mesh.py --smooth largesteps);
+  # pure Python plus cholespy's manylinux2014 wheel; --no-deps keeps numpy<2 and scipy as they are
+  $PIP install -q --no-deps largesteps==0.2.2 cholespy==2.1.0
   MMCV_WITH_OPS=0 $PIP install -q --build-constraint envs/build_constraints_old_setuptools.txt mmcv==1.7.2
   # torch.hub would fetch Metric3D's moving main branch; a clone at a fixed commit in its cache folder is reused instead
   M3D=$PWD/ckpt/torch_home/hub/yvanyin_metric3d_main
