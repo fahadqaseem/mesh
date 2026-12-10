@@ -1,6 +1,16 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: 2026-12-06.
+Snapshot, rewritten at the end of every work block. Last updated: 2026-12-10.
+
+## Dec 7 decisions (Prof. Zhong; recorded 10 Dec, rows in `docs/decisions.md`)
+- **Route A first:** the MeshFlow mesh is the start of Triangle Splatting+, with densification, periodic pruning and the
+  final clean-up off (adapter design: `docs/ts_plus_meshflow_adapter.md`).
+- **The vertices move; the vertex count stays fixed.**
+- **Next step after Route A: a shape smoothing term.**
+- **MeshFlow retraining** with our own training code and a flexible input resolution is needed.
+- **ShapeNet with 20 to 30 views** per object, on the Grid.
+- **Fallback, only if Route A shows no improvement:** dense TS+, then simplification.
+- **Working paper title:** "Anisotropic Triangle Splatting".
 
 ## Grid move (6 Dec; `grid/setup` merged into main on 6 Dec)
 - **The Wayne State Grid is now the main machine; all six steps of Fahad's plan are done.** Reports:
@@ -25,13 +35,15 @@ Snapshot, rewritten at the end of every work block. Last updated: 2026-12-06.
 - Nothing. (Lab GPU from January; until then all GPU work is Slurm jobs on the Grid.)
 
 ## Next 3 steps
-1. Implement the TS+-from-MeshFlow adapter (design: `docs/ts_plus_meshflow_adapter.md`), smoke test on one shape.
-2. 20-30 views per object (Nov 20 decision): choose the rig and rerun set B on the Grid.
-3. ShapeNet: prep once Fahad has access.
+1. Route A on 3 set B shapes (thingi_105924 flat, thingi_697228 curved, thingi_77949 colour detail): adapter
+   implemented, runs E1 / E2 queued on the Grid (10 Dec), report for the next meeting.
+2. Shape smoothing term for Route A (Dec 7 decision); `docs/meshflow_training_plan.md` (MeshFlow retraining, design).
+3. ShapeNet with 20 to 30 views on the Grid (Dec 7 decision): prep once Fahad has access.
 
 ## Open questions
-- Prof. Zhong: seven questions on TS+ from MeshFlow (fixed topology vs splits, moving vertices and a regulariser,
-  cameras, which MeshFlow input, normals, success criterion, scope): `docs/ts_plus_meshflow_adapter.md`.
+- Prof. Zhong, left over from the TS+ design questions (the others were answered on Dec 7): normal supervision
+  (Metric3D monocular normals kept for now, TS+'s default) and the success criterion (Route A reports both Chamfer at
+  equal V and F and held-out PSNR).
 - Is the hard `min_part` 1% small-component cut worth replacing with something smoother (it causes the one Grid/Mac
   difference above 0.1)? Low priority.
 
