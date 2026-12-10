@@ -29,9 +29,50 @@ RUNS = ("E1", "E2")
 DATE = "2026-12-10"
 
 
+def noise_reference(lr0: float, iterations: int, start: int = 1000, max_steps: int = 30_000) -> float:
+    """Mean |displacement| (world units) that Adam gives a vertex whose gradients are pure noise, at TS+'s vertex learning
+    rate (0 before `start`, then exponential decay lr0 -> lr0 / 100 over max_steps; scene/triangle_model.py:308-326).
+    Adam's momentum-filtered step for independent noise has per-axis variance ~lr^2 per step, so the per-axis spread is
+    sigma = sqrt(sum lr_t^2) and the mean length of a 3D Gaussian step is sigma * sqrt(8 / pi)."""
+    t = np.arange(start, iterations + 1)
+    a = np.clip(t / max_steps, 0.0, 1.0)
+    lr = np.exp(np.log(lr0) * (1 - a) + np.log(lr0 / 100) * a)
+    return float(np.sqrt((lr ** 2).sum()) * np.sqrt(8 / np.pi))
+
+
+def motion(init: Path, run: Path, ev: dict) -> dict | None:
+    """Is the E2 vertex motion a coherent field or per-vertex noise? Lengths in world units and in start edge lengths;
+    mean cosine between the displacements of the two ends of every edge (0 = unrelated, 1 = rigid), against the same
+    for randomly re-paired vertices; the pure-noise reference of noise_reference()."""
+    if not (init.exists() and (run / "tsplus_mesh.npz").exists()):
+        return None
+    a, b = np.load(init), np.load(run / "tsplus_mesh.npz")
+    v0, v1, f = a["vertices"].astype(np.float64), b["vertices"].astype(np.float64), a["faces"]
+    d = v1 - v0
+    n = np.linalg.norm(d, axis=1)
+    e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1), axis=0)
+    edge = float(np.median(np.linalg.norm(v0[e[:, 0]] - v0[e[:, 1]], axis=1)))
+    ok = (n[e[:, 0]] > 0) & (n[e[:, 1]] > 0)
+    if not ok.any():
+        return None
+    i, j = e[ok, 0], e[ok, 1]
+    k = np.random.default_rng(0).permutation(len(d))[i]
+    cos = (d[i] * d[j]).sum(1) / (n[i] * n[j])
+    cos_rand = (d[k] * d[j]).sum(1) / (np.maximum(n[k], 1e-30) * n[j])
+    ref = noise_reference(ev["lr_triangles_points_init"], ev["iterations"])
+    return {"edge_median": edge, "disp_mean": float(n.mean()), "disp_median_edges": float(np.median(n) / edge),
+            "moved_over_one_edge": float((n > edge).mean()), "neighbour_cos": float(cos.mean()),
+            "neighbour_cos_random_pairs": float(cos_rand.mean()), "noise_reference_mean": ref,
+            "disp_mean_over_noise_reference": float(n.mean() / ref)}
+
+
 def load(root: Path, shapes: list[str]) -> dict:
     out = {}
     for s in shapes:
+        nc = root / s / "normal_check.json"                             # scripts/tsplus_normal_check.py
+        if nc.exists():
+            r = json.loads(nc.read_text())
+            out[(s, "normals", "check")] = {k: r[k] for k in ("as_used", "sign_flips_cos_mean", "best_flip")}
         for inp in INPUTS:
             meta = root / s / f"init_{inp}.json"
             if not meta.exists():
@@ -41,6 +82,10 @@ def load(root: Path, shapes: list[str]) -> dict:
                 f = root / s / f"{inp}_{e}" / "eval.json"
                 if f.exists():
                     out[(s, inp, e)] = json.loads(f.read_text())
+                    if e == "E2":
+                        m = motion(root / s / f"init_{inp}.npz", root / s / f"{inp}_{e}", out[(s, inp, e)])
+                        if m:
+                            out[(s, inp, e)]["motion"] = m
     return out
 
 
@@ -163,6 +208,37 @@ def tables(R: dict, shapes: list[str]) -> list[str]:
                  f"{f2(w.get('crease_cos_tangent_mean'), 3)} | {f2(w.get('spearman_tangent_vs_crease_proximity'), 3)} | "
                  f"{f2(w.get('spearman_tangent_vs_colour_grad'), 3)} | {f2(w.get('colour_cos_tangent_mean'), 3)} | "
                  f"{w['disp_top10pct_colour_grad']:.3f} / {w['disp_other_vertices']:.3f} |")
+
+    L += ["", "### Is the E2 vertex motion a coherent field or noise?", "",
+          "Lengths in world units of the scene and in median start edge lengths. Neighbour cos = mean cosine between the "
+          "displacements of the two ends of an edge (1 = they move together, 0 = unrelated); random pairs = the same "
+          "for randomly re-paired vertices. Noise reference = the mean move Adam gives a vertex whose gradients are pure "
+          "noise at TS+'s vertex learning rate (0.0015 → 0.000015 world units per step, exponential, from iteration "
+          "1,000; `noise_reference()` in `scripts/tsplus_report.py`).", "",
+          "| shape | start mesh | median start edge | mean move | median move (edges) | vertices moved > 1 edge | "
+          "neighbour cos (random pairs) | noise reference mean move | mean move / reference |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    for s, inp in rows:
+        m = (R.get((s, inp, "E2")) or {}).get("motion")
+        if m:
+            L.append(f"| {s} | {INPUTS[inp]} | {m['edge_median']:.4f} | {m['disp_mean']:.4f} | {m['disp_median_edges']:.1f} | "
+                     f"{100 * m['moved_over_one_edge']:.0f}% | {m['neighbour_cos']:.3f} ({m['neighbour_cos_random_pairs']:.3f}) | "
+                     f"{m['noise_reference_mean']:.4f} | {m['disp_mean_over_noise_reference']:.2f} |")
+
+    L += ["", "### Normal supervision check (`scripts/tsplus_normal_check.py`)", "",
+          "TS+ compares its rendered normal (camera frame, x right / y down / z forward, flipped to face the camera) "
+          "with the Metric3D map as Metric3D outputs it (loss 1 - cos, weight 0.05 from iteration 5,000). Here the GT "
+          "mesh's normals, rendered in that convention for the 12 training views, against our Metric3D maps; the sign "
+          "flips test the convention (the identity +++ should win).", "",
+          "| shape | object pixels | mean cos | TS+ normal loss | angle p50 | angle p90 | < 30° | best of 8 sign flips (cos) |",
+          "|---|---|---|---|---|---|---|---|"]
+    for s in shapes:
+        c = R.get((s, "normals", "check"))
+        if c:
+            a = c["as_used"]
+            L.append(f"| {s} | {a['pixels']:,} | {a['cos_mean']:.3f} | {a['ts_loss']:.3f} | {a['angle_p50']:.1f}° | "
+                     f"{a['angle_p90']:.1f}° | {100 * a['share_under_30deg']:.0f}% | {c['best_flip']} "
+                     f"({c['sign_flips_cos_mean'][c['best_flip']]:.3f}) |")
 
     its = [1000, 5000, 10000, 20000, 25000, 30000]
     L += ["", "### Held-out PSNR during training (TS+'s training_report, every 1000 iterations)", "",
