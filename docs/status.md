@@ -7,8 +7,8 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
 - **Dec 7 decisions recorded** (section below; rows in `docs/decisions.md`).
 - **Task 1, Route A: done** (`docs/results/2026-12-10_routeA_tsplus.md`, 6 figures). E2 (vertices move) improves
   held-out PSNR by 2.8 dB (TSDF start) and 5.4 dB (GT-points start) over E1. But it scrambles the mesh: 45-47% flipped
-  faces, slivers, surface folded 7-21x, Chamfer worse. The vertex motion is Adam noise at TS+'s default vertex
-  learning rate. Metric3D normals are fine. Next: the shape smoothing term (options (a)-(c) in the report).
+  faces, slivers, surface area 7-69x the GT, Chamfer worse. The vertex motion is mostly Adam noise at TS+'s default
+  vertex learning rate. Metric3D normals are fine. Next: the shape smoothing term (options (a)-(c) in the report).
 - **Task 2:** `docs/meshflow_training_plan.md` (design only). N is a config value, not a weight shape. Fine-tune in
   stages: about 120 GPU-hours for 4K and 10K, about 250-300 with 20K+.
 - **Task 3:** set B took about 15 min on both the Mac and the Grid; the earlier "14 min" is corrected

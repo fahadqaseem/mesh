@@ -54,9 +54,10 @@ Next:
   from the TSDF cloud and from clean GT points (FPS 4,096, seed 0); TS+ fcde03d defaults, 30k iterations,
   densify / prune / clean-up off; E1 frozen vertices, E2 vertices move.
 - Result: held-out PSNR E1 → E2 20.57 → 23.37 (TSDF start), 22.08 → 27.51 (GT-points start); Chamfer 5.52 → 35.41 and
-  3.16 → 4.24; NC 0.873 → 0.684 and 0.948 → 0.815; 45-47% faces flipped; AR ≥ 10 about 1% → 24-29%; area 7-21x GT.
-  V/T/faces unchanged in 12 / 12 runs; 2.8-4.5 min, about 1 GiB per run. Vertex motion = Adam noise (move 0.97-1.30x
-  the pure-noise reference, neighbour cos about 0); no move toward creases. Metric3D normals fine (cos 0.97-0.98).
+  3.16 → 4.24; NC 0.873 → 0.684 and 0.948 → 0.815; 45-47% faces flipped; AR ≥ 10 0.3-1.6% → 23.6-28.5%; area 7-69x
+  GT. V/T/faces unchanged in 12 / 12 runs; 2.6-5.0 min, about 1 GiB per run. Vertex motion mostly Adam noise (move
+  0.78-1.30x the pure-noise reference; neighbour cos -0.01 to 0.02 for GT-points starts, 0.06-0.14 for TSDF starts);
+  no systematic move toward creases. Metric3D normals fine (cos 0.97-0.98).
 - Takeaway: moving vertices helps the renders but scrambles the mesh. A smoothing term that stops incoherent motion
   is required before Route A can be judged. Report: `docs/results/2026-12-10_routeA_tsplus.md`.
 

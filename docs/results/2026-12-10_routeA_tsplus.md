@@ -1,7 +1,7 @@
 # Route A: Triangle Splatting+ started from the MeshFlow mesh, topology fixed (2026-12-10)
 
 <!-- interp -->
-## Summary (hand-written, 10 Dec)
+## Summary (hand-written, 10 Dec; ranges are over the 6 E2 runs = 3 shapes x 2 start meshes)
 
 **Setup.** 3 set B shapes (thingi_105924 flat CAD-like, thingi_697228 curved, thingi_77949 colour detail), 12-view
 three-ring rig, GT cameras, 12 train / 12 held-out views; MeshFlow start meshes (FPS 4,096 pick, seed 0) from the TSDF
@@ -9,34 +9,43 @@ cloud (pipeline) and from clean GT points (reference); TS+ 30k iterations, densi
 vertices frozen, E2 vertices move. Jobs 43643044-46 (one L40S), report 43643047.
 
 **The adapter works as designed.** V, T and the face array are identical before and after in all 12 runs; E1 vertices
-are bit-identical. 2.8-4.5 min per run, about 1 GiB of GPU memory.
+are bit-identical. 2.6-5.0 min per run, about 1 GiB of GPU memory (1.4-1.6 GiB for the whole GPU).
 
-**E2 improves the held-out renders but destroys the mesh.**
-- Held-out PSNR E1 → E2: TSDF start 20.57 → 23.37 dB (+2.8), GT-points start 22.08 → 27.51 dB (+5.4); better on 6 of
-  6, SSIM and LPIPS too.
-- Geometry gets worse on every shape. Mean Chamfer: TSDF start 5.52 → 35.41, GT-points start 3.16 → 4.24. NC 0.873 →
-  0.684 and 0.948 → 0.815. F1@0.01 0.338 → 0.229 and 0.731 → 0.558.
-- Triangles: 45-47% of faces flip in every E2 run. Faces with aspect ratio ≥ 10 go from 0.3-1.6% to 24-29%.
-- The surface folds: E2 area is 7-21x the GT area (start meshes 1.05x), and 19-33% of it is never seen in front. Recall
-  rises (+0.07 to +0.27) only because the folded layers cover more of the GT; precision falls.
-- TSDF starts also throw a few vertices up to 1.7-2.6 object sizes away. The large triangles they pull across the
-  background get white vertex colours, so the white-background photometric loss cannot see them (Hausdorff 21 → 182).
+**E2 improves the held-out renders but scrambles the mesh.**
+- Held-out PSNR E1 → E2: TSDF start 20.57 → 23.37 dB (+2.8), GT-points start 22.08 → 27.51 dB (+5.4). PSNR and SSIM
+  are better in 6 of 6 runs, LPIPS in 5 of 6 (thingi_697228 from GT points: 0.241 → 0.255).
+- Geometry: Chamfer and NC get worse in 6 of 6 runs, F1@0.01 in 5 of 6 (thingi_105924 from GT points: +0.025). Means:
+  Chamfer 5.52 → 35.41 (TSDF start) and 3.16 → 4.24 (GT-points start); NC 0.873 → 0.684 and 0.948 → 0.815; F1@0.01
+  0.338 → 0.229 and 0.731 → 0.558.
+- Triangles: 45-47% of faces flip in every E2 run; faces with aspect ratio ≥ 10 go from 0.3-1.6% to 23.6-28.5%.
+- The surface folds. E2 area is 7-69x the GT area (start meshes 1.05-1.77x), and 15-34% of it is never in front in any
+  training view. Precision falls in 6 of 6 runs; recall rises in 5 of 6 (+0.08 to +0.27; thingi_697228 from GT points
+  -0.11), which fits the folded layers covering more of the GT rather than a better surface.
+- TSDF starts also throw vertices far away: 40-191 vertices per run moved more than a quarter of the object size (up to
+  1.7-2.6 object sizes), and 65-97% of them ended near-white. The large triangles they pull across the white background
+  are then nearly invisible to the photometric loss (mean Hausdorff 21 → 182). GT-points starts have 1-4 such
+  vertices, none white.
 
-**Why: the vertex motion is optimiser noise, not a signal.**
-- The mean move matches what Adam gives pure-noise gradients at TS+'s vertex learning rate (0.97-1.30x the reference):
-  about 2 edge lengths, more than one edge for 85-89% of vertices.
-- Neighbouring vertices move in unrelated directions: mean cosine about 0, the same as randomly re-paired vertices.
-- Mechanism: Adam normalises every vertex's step to about the learning rate (0.0015 → 0.000015 world units, about 3% of
-  an edge per step), single-view gradients are noisy, and nothing restores triangle shape. In normal TS+, pruning and
-  re-densification clean this up; Route A turns them off.
+**Why: most of the vertex motion is optimiser noise.**
+- The mean move is 0.78-1.30x what Adam gives pure-noise gradients at TS+'s vertex learning rate (the reference in the
+  motion table): about 2 edge lengths, more than one edge for 85-91% of vertices.
+- Neighbouring vertices move in unrelated directions. Mean cosine between the displacements of the two ends of an edge:
+  -0.01 to 0.02 for the GT-points starts, the same as randomly re-paired vertices; 0.06-0.14 for the TSDF starts, a weak
+  coherent part on top of the noise.
+- Mechanism: Adam normalises every vertex's step to about the learning rate (0.0015 → 0.000015 world units, at first
+  3-4% of an edge per step), single-view gradients are noisy, and nothing restores triangle shape. In normal TS+,
+  pruning and re-densification clean this up; Route A turns them off.
 - Not the cause: the normal supervision. Our Metric3D maps agree with the GT normals in TS+'s convention (mean cos
-  0.97-0.98, median 5-8°; identity best of 8 sign flips).
-- Held-out PSNR in E2 peaks at about 6k iterations, while the triangles are still soft. It then falls as TS+ makes them
-  opaque and sharp, and the folds show. The 30k numbers are the mesh numbers.
+  0.97-0.98, median 5-8°; the identity is the best of 8 sign flips).
+- E2's held-out PSNR peaks at 5k-7k iterations (28.7-32.9 dB), while the triangles are still soft. It then falls as
+  TS+ makes them opaque and sharp and the folds show. The 30k numbers are the mesh numbers.
 
 **Do edges move toward sharp geometry or colour changes? No evidence.**
-- Creases: cosine toward the nearest crease is about 0.
-- Colour: cannot be tested on these renders. The procedural texture is smooth 3D sines, with no sharp colour edges.
+- Creases: the in-surface motion has at most a slight tilt toward the nearest crease (cosine 0.02-0.12; 0 = no
+  preference), and vertices that started near a crease end up farther from it in all 6 runs (mean distance, % of
+  object size: 1.2-1.4 → 1.5-6.1).
+- Colour: cannot really be tested on these renders, because the procedural texture is smooth 3D sines with no sharp
+  colour edges. The motion shows no preference for the colour gradient either (cosine -0.01 to 0.01).
 
 **What this means for the next step (Dec 7: shape smoothing term).**
 - The term has to stop incoherent motion, not only smooth the surface.
