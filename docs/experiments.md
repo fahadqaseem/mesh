@@ -47,6 +47,47 @@ Next:
 
 ## Runs
 
+### 2026-12-10  routeA2_smoke (step 2 smoke tests: every variant path, 2,000 iterations, before the array)
+- Command: `slurm/routeA2_smoke.sbatch`. Job 43643607 (H200 via reqp, training only), 43643633 (+ TS+ render.py and
+  metrics.py, `tsplus_mesh_eval.py`, the patch branch of the eval, `routeA2_report.py`), 43643646 (after the fixes below).
+- Data: thingi_77949; start = the first Route A's TSDF-start mesh (MeshFlow seed 0 on an FPS pick of 4,096 points of
+  `thingi_77949_grid12r3`); 12 train views of `data/scenes_r24` with alpha masks; the 8 held-out views. Vertices free
+  from 1,000 at TS+'s vertex lr (no freeze, no x0.1: functional test, not the array's settings).
+- Result at 2,000 iterations (start: Chamfer 5.08, F1@0.01 0.220, NC 0.840):
+
+  | variant | held-out PSNR (render.py) | curve PSNR at 2k (1x) | Chamfer | F1@0.01 | NC | flipped % | area / start | max move |
+  |---|---|---|---|---|---|---|---|---|
+  | E1 (frozen, white bg) | 20.32 | 18.22 | 5.08 | 0.220 | 0.840 | 0.0 | 1.00 | 0 |
+  | E1bg (frozen, random bg) | 20.74 | 20.03 | 5.08 | 0.220 | 0.840 | 0.0 | 1.00 | 0 |
+  | E2bg | 26.08 | 29.05 | 3.64 | 0.648 | 0.810 | 33.5 | 5.50 | 0.268 |
+  | (a) kappa 0.05 | 21.12 | 20.65 | 4.67 | 0.481 | 0.835 | 0.2 | - | 0.084 |
+  | (b) normal-only (Adam on t) | 24.68 | 25.81 | 4.88 | 0.400 | 0.400 | 5.3 | 4.10 | 0.963 |
+  | (c) kappa 0.05 | 20.82 | 20.18 | 4.08 | 0.347 | 0.910 | 6.9 | 0.71 | 0.224 |
+  | (d) Large Steps, lr 3e-2 | 23.46 | 23.51 | 5.56 | 0.331 | 0.809 | 17.7 | 1.92 | 0.969 |
+
+  All runs: V, T and faces unchanged; Large Steps round trip 6e-7 (cholespy); lambda of (a) and (c) 5.9e-4.
+- What the smoke test changed before the array (rows in `docs/decisions.md`):
+  1. The random background alone, vertices frozen, gave +3.3 dB held-out PSNR at 500 iterations (16.39 -> 19.71): new
+     baseline E1bg (frozen, random background); the report scores each variant against the frozen run with the same
+     background.
+  2. (b) first projected Adam's 3D step on n0, which lets a consistent tangential gradient push a vertex along n0.
+     Now V = V0 + t n0 with Adam on t. The far mover stayed (0.961 -> 0.963): 86 vertices moved > 5 median edges
+     (E2bg: 5), partly crease or junction vertices (planarity of the normal tensor 0.57-0.76; median vertex 0.98) whose
+     principal axis is one plane's normal, partly flat ones. Their faces are 5% of the faces but 25% of the area, so
+     NC (area-weighted samples) drops to 0.40. Kept as (b); a normal-space version (2 directions at creases) is a
+     follow-up if (b) looks useful.
+  3. The curve rendered at the training's resolution (1x until 20k) disagreed with render.py's 4x number by -3.0 to
+     +2.1 dB, with the sign depending on the variant (1x sampling hides sub-pixel slivers). Curve points now render at
+     4x like render.py; the 1x value is kept as `test_psnr_train_scaling`.
+  4. E2bg's geometry got better within 1,000 moving iterations (Chamfer 5.08 -> 3.64, F1 0.22 -> 0.65) while the mesh
+     crumpled (area x5.5, 33.5% flipped). The first Route A's E2 ended at Chamfer 35.4 after 30k. The runs now save
+     their vertices every 500 iterations (`curve_vertices.npz`) and the eval scores each (`geometry_curve`): Chamfer
+     over iterations, not only at 30k.
+  5. Large Steps at the paper's step size moves vertices by 19% of the object size in 1,000 iterations (17.7% flipped):
+     far too large for a start this close; ls3e3 is the x0.1 row.
+  6. Report bug fixed (curve averaging), report options `--figdir` / `--summary` for tests.
+- Takeaway: every path runs; the array gets E1bg, a corrected (b), 4x curve points and geometry curves.
+
 ### 2026-12-10  render_grid (renders on the Grid that match the Mac renders; step 1 of the plan of 10 Dec)
 - Goal: render the 24 / 30-view and held-out rigs on the Grid with the same look as every earlier scene (Mac renders).
 - Env: `.envs/render` (`slurm/setup_render_env.sbatch`): pyrender 0.1.45 on OSMesa from conda-forge mesalib 24.3.4

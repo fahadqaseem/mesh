@@ -212,6 +212,20 @@ def colour_boundary(gt: trimesh.Trimesh, v0: np.ndarray, v1: np.ndarray, f: np.n
     return out
 
 
+def geometry_curve(run: Path, f: np.ndarray, gt: trimesh.Trimesh) -> list[dict] | None:
+    """Protocol v1 (Chamfer, F1@0.01, NC) of the mesh at every curve point: <run>/curve_vertices.npz, written by
+    scripts/tsplus_from_mesh.py every --curve_every iterations (iteration 0 = the start mesh)."""
+    p = run / "curve_vertices.npz"
+    if not p.exists():
+        return None
+    z = np.load(p)
+    rows = []
+    for it, v in zip(z["iterations"], z["vertices"]):
+        sc = score_mesh(trimesh.Trimesh(v.astype(np.float64), f, process=False), gt)
+        rows.append({"iteration": int(it), "CD": float(sc["CD"]), "F1@0.01": float(sc["F1@0.01"]), "NC": float(sc["NC"])})
+    return rows
+
+
 def psnr_curve(log: Path) -> dict[int, float]:
     pat = re.compile(r"\[ITER (\d+)\] Evaluating test: L1 (?:tensor\()?[\d.e+-]+.*?PSNR (?:tensor\()?([\d.]+)")
     return {int(m.group(1)): float(m.group(2)) for m in pat.finditer(log.read_text())} if log.exists() else {}
@@ -273,6 +287,7 @@ def main() -> None:
            "lr_triangles_points_init": tr["lr_triangles_points_init"], "frozen_vertices_unchanged": tr["frozen_vertices_unchanged"]}
     out["texture"] = args.texture
     out["curve"] = tr.get("curve")
+    out["geometry_curve"] = geometry_curve(run, f, gt)
     for k in ("random_background", "vertex_freeze_until", "smooth", "smooth_kappa", "smooth_lambda", "grad_rms_calib",
               "edge_median", "ls_lambda", "ls_lr"):
         out[k] = tr.get(k)

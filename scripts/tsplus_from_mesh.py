@@ -32,8 +32,9 @@ Variants of the 10 Dec plan (step 2), all in memory as well:
 - --smooth, starting when the vertices start moving (max(1000, N)):
     disp_lap     (a) penalty (lambda/2) |U (V - V0)|^2 on the displacement, U = I - D^-1 A the umbrella operator of the
                  start mesh's edge graph: coherent motion is free, neighbours moving apart costs;
-    normal_only  (b) every optimizer step of a vertex is projected on its start normal (principal axis of the
-                 area-weighted normal tensor of its faces; MeshFlow meshes are not consistently wound), no sliding;
+    normal_only  (b) each vertex moves only along its start normal n0 (principal axis of the area-weighted normal
+                 tensor of its faces; MeshFlow meshes are not consistently wound): V = V0 + t n0, the scalar t
+                 optimised by Adam (TS+'s eps and vertex learning rate) on g . n0; no sliding;
     umbrella     (c) the classic penalty (lambda/2) |U V|^2 on the positions: also shrinks and rounds the shape;
     largesteps   (d) Large Steps (Nicolet et al. 2021, package largesteps): u = (I + ls_lambda L) V with L the
                  combinatorial Laplacian (largesteps.geometry.compute_matrix), u optimised by largesteps' AdamUniform
@@ -44,7 +45,8 @@ Variants of the 10 Dec plan (step 2), all in memory as well:
   kappa = --smooth_kappa. So one vertex kappa e / 1.17 off its neighbours' mean (displacement for (a), position for
   (c)) is pulled back as hard as the typical photometric push.
 - every --curve_every iterations: PSNR and L1 of the held-out (test) views and the training views (white
-  background), mean vertex displacement and faces flipped against the start, into tsplus_run.json "curve".
+  background, rendered as render.py renders: 4x supersampling), mean vertex displacement and faces flipped against the start, into tsplus_run.json "curve"; the
+  vertices themselves into <model>/curve_vertices.npz (geometry over iterations: scripts/tsplus_mesh_eval.py).
 """
 from __future__ import annotations
 
@@ -135,8 +137,9 @@ def main() -> None:
         e, U, Ut = edge_graph(f, v0.shape[0])
         STATE.update(U=U, Ut=Ut, edge_median=float((v0[e[:, 0]] - v0[e[:, 1]]).norm(dim=1).median()),
                      fn0=face_normals(v0, f), g2=[], g2_window=[], smooth_lambda=None, grad_rms_calib=None)
-        if args.smooth == "normal_only":
-            STATE["n0"] = start_normals(v0, f)
+        if args.smooth == "normal_only":                               # V = V0 + t n0, Adam on the scalar t
+            t = nn.Parameter(torch.zeros(v0.shape[0], 1, device=v0.device))
+            STATE.update(n0=start_normals(v0, f), nt=t, nt_opt=torch.optim.Adam([t], lr=0.0, eps=1e-15))
         if args.smooth == "largesteps":
             from largesteps.geometry import compute_matrix
             from largesteps.optimize import AdamUniform
@@ -242,11 +245,21 @@ def main() -> None:
                         v.data.copy_(solve(M, u.detach()))
                 return out
             if args.smooth == "normal_only":
-                before = v.detach().clone()
+                # Adam on a scalar offset t along the start normal n0, stepped every iteration at TS+'s vertex lr
+                # (0 before 1,000 and during the freeze), so its moments build up as TS+'s vertex Adam's do.
+                # Projecting Adam's 3D step onto n0 instead (first version) lets a consistent tangential gradient
+                # drive the vertex along n0: Adam scales each coordinate on its own (smoke test 43643607: 0.96 move).
+                g, v.grad = v.grad, None                              # TS+'s Adam skips the vertices
                 out = step(*sa, **sk)
-                with torch.no_grad():
-                    n = STATE["n0"]
-                    v.data.copy_(before + ((v.data - before) * n).sum(1, keepdim=True) * n)
+                if g is not None:
+                    lr = next(grp["lr"] for grp in self.optimizer.param_groups if grp["name"] == "vertices")
+                    with torch.no_grad():
+                        n, t = STATE["n0"], STATE["nt"]
+                        t.grad = (g * n).sum(1, keepdim=True)
+                        for grp in STATE["nt_opt"].param_groups:
+                            grp["lr"] = lr
+                        STATE["nt_opt"].step()
+                        v.data.copy_(STATE["vertices0"] + t.detach() * n)
                 return out
             return step(*sa, **sk)
         self.optimizer.step = vertex_step
@@ -287,16 +300,31 @@ def main() -> None:
 
     @torch.no_grad()
     def curve_point(iteration, scene, render_fn, render_args):
+        """Rendered as TS+'s render.py renders the final model (triangles.scaling = 4: 4x supersampling, area-pooled;
+        render.py:49), whatever the training's current scaling (1 until 20k, 2 until 25k, 4 after; train.py:100-103),
+        so the curve's last point is the final metric and the curve has no step at 20k / 25k. The held-out PSNR at
+        the training's scaling is kept as test_psnr_train_scaling (sub-pixel slivers show in the gap)."""
         pipe, bg = render_args
         row = {"iteration": iteration - 1 if iteration == 1 else iteration}   # at iteration 1: the start state
-        for name, cams in (("test", scene.getTestCameras()), ("train", scene.getTrainCameras())):
+        tri = scene.triangles
+        train_scaling = tri.scaling
+
+        def psnr_l1(cams, scaling):
+            tri.scaling = scaling
             ps, l1 = [], []
             for cam in cams:
-                img = torch.clamp(render_fn(cam, scene.triangles, pipe, bg)["render"], 0.0, 1.0)
+                img = torch.clamp(render_fn(cam, tri, pipe, bg)["render"], 0.0, 1.0)
                 gt = torch.clamp(cam.original_image.to("cuda"), 0.0, 1.0)
                 ps.append(float(-10 * torch.log10(((img - gt) ** 2).mean())))   # whole image, as TS+'s metrics.py
                 l1.append(float((img - gt).abs().mean()))
-            row[f"{name}_psnr"], row[f"{name}_l1"] = float(np.mean(ps)), float(np.mean(l1))
+            return float(np.mean(ps)), float(np.mean(l1))
+
+        with torch.no_grad():
+            for name, cams in (("test", scene.getTestCameras()), ("train", scene.getTrainCameras())):
+                row[f"{name}_psnr"], row[f"{name}_l1"] = psnr_l1(cams, 4)
+            row["test_psnr_train_scaling"] = psnr_l1(scene.getTestCameras(), train_scaling)[0]
+        tri.scaling = train_scaling
+        row["train_scaling"] = train_scaling
         v = scene.triangles.vertices.detach()
         fn = face_normals(v, STATE["faces0"])
         ok = (fn.norm(dim=1) > 0) & (STATE["fn0"].norm(dim=1) > 0)
@@ -306,6 +334,7 @@ def main() -> None:
         row["grad_rms"] = float(np.sqrt(np.mean(w))) if w else None
         STATE["g2_window"] = []
         STATE["curve"].append(row)
+        STATE.setdefault("snapshots", []).append(v.cpu().numpy().astype(np.float32))   # for geometry over iterations
 
     def report_with_curve(tb_writer, iteration, pixel_loss, loss, loss_fn, elapsed, testing_iterations, scene,
                           render_fn, render_args):
@@ -341,6 +370,9 @@ def main() -> None:
     frozen = args.lr_triangles_points_init == 0
     rgb = SH2RGB(m._features_dc.detach()[:, 0, :]).clamp(0, 1)
     model = Path(args.model_path)
+    if STATE.get("snapshots"):                                        # vertices at every curve point
+        np.savez_compressed(model / "curve_vertices.npz", vertices=np.stack(STATE["snapshots"]),
+                            iterations=np.array([r["iteration"] for r in STATE["curve"]]))
     np.savez(model / "tsplus_mesh.npz", vertices=v1.cpu().numpy(), faces=faces.cpu().numpy(),
              colors=rgb.cpu().numpy(), opacity=m.get_vertex_weight.detach().cpu().numpy()[:, 0])
     if STATE["cleanup_mask"] is not None:

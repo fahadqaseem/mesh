@@ -1,17 +1,20 @@
 #!/bin/bash
 # Submit step 2 of the 10 Dec plan (slurm/routeA2.sbatch): prep array -> run array -> report (CPU), with dependencies.
 # Usage: RIG=v24 bash slurm/routeA2_submit.sh
-#   optional: TOKENS ("105924 697228 77949 105924p"), VARIANTS (all 11), PAR (runs at once, 8), AFTER (job the prep waits for)
+#   optional: GPU_PARTITIONS (galhp,gmsap), TOKENS ("105924 697228 77949 105924p"), VARIANTS (all 12), PAR (runs at once, 8), AFTER (job the prep waits for)
 set -euo pipefail
 cd ~/mesh
 : "${RIG:?set RIG to the rig chosen in step 1}"
 TOK=(${TOKENS:-105924 697228 77949 105924p})
-VAR=(${VARIANTS:-E1 E2 E2bg E2bgslow a05 a5 b c05 c5 ls3e2 ls3e3})
+VAR=(${VARIANTS:-E1 E1bg E2 E2bg E2bgslow a05 a5 b c05 c5 ls3e2 ls3e3})
 N=$(( ${#TOK[@]} * 2 * ${#VAR[@]} ))
 export RIG TOKENS="${TOK[*]}" VARIANTS="${VAR[*]}"
 DEP=""; [ -n "${AFTER:-}" ] && DEP="--dependency=afterok:$AFTER"
-P=$(sbatch --parsable $DEP --array=0-$(( ${#TOK[@]} - 1 )) --time=01:30:00 --export=ALL,MODE=prep slurm/routeA2.sbatch)
-R=$(sbatch --parsable --dependency=afterok:$P --array=0-$(( N - 1 ))%${PAR:-8} --time=00:45:00 --export=ALL,MODE=run slurm/routeA2.sbatch)
+# GPU pool: L40S (galhp) or H200 (gmsap), whichever frees first; both take the gpu QOS (TS+ is built for sm_89 and sm_90)
+G="--partition=${GPU_PARTITIONS:-galhp,gmsap} --qos=gpu --gres=gpu:1"
+P=$(sbatch --parsable $DEP $G --mem=40G --array=0-$(( ${#TOK[@]} - 1 )) --time=01:30:00 --export=ALL,MODE=prep slurm/routeA2.sbatch)
+R=$(sbatch --parsable --dependency=afterok:$P $G --mem=24G --array=0-$(( N - 1 ))%${PAR:-8} --time=00:45:00 \
+      --export=ALL,MODE=run slurm/routeA2.sbatch)
 Q=$(sbatch --parsable --dependency=afterany:$R --job-name=p2m-routeA2-report --partition=mdtp --qos=primary \
       --cpus-per-task=4 --mem=32G --time=01:00:00 --output=logs/%x-%j.out --export=ALL,MODE=report \
       --wrap "bash slurm/routeA2.sbatch")

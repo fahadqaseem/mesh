@@ -29,15 +29,17 @@ RUNS = ("E1", "E2")
 DATE = "2026-12-10"
 
 
-def noise_reference(lr0: float, iterations: int, start: int = 1000, max_steps: int = 30_000) -> float:
+def noise_reference(lr0: float, iterations: int, start: int = 1000, max_steps: int = 30_000, dims: int = 3) -> float:
     """Mean |displacement| (world units) that Adam gives a vertex whose gradients are pure noise, at TS+'s vertex learning
     rate (0 before `start`, then exponential decay lr0 -> lr0 / 100 over max_steps; scene/triangle_model.py:308-326).
     Adam's momentum-filtered step for independent noise has per-axis variance ~lr^2 per step, so the per-axis spread is
-    sigma = sqrt(sum lr_t^2) and the mean length of a 3D Gaussian step is sigma * sqrt(8 / pi)."""
+    sigma = sqrt(sum lr_t^2) and the mean length of a `dims`-D Gaussian step is sigma * sqrt(2) G((d+1)/2) / G(d/2):
+    sigma * sqrt(8 / pi) in 3D, sigma * sqrt(2 / pi) in 1D (motion along a fixed normal)."""
+    from math import gamma
     t = np.arange(start, iterations + 1)
     a = np.clip(t / max_steps, 0.0, 1.0)
     lr = np.exp(np.log(lr0) * (1 - a) + np.log(lr0 / 100) * a)
-    return float(np.sqrt((lr ** 2).sum()) * np.sqrt(8 / np.pi))
+    return float(np.sqrt((lr ** 2).sum()) * np.sqrt(2) * gamma((dims + 1) / 2) / gamma(dims / 2))
 
 
 def tri_area(v: np.ndarray, f: np.ndarray) -> np.ndarray:

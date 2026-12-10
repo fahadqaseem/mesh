@@ -34,6 +34,7 @@ DATE = "2026-12-10"
 STARTS = {"tsdf": "TSDF cloud (pipeline)", "gtref": "clean GT points (reference)"}
 VARIANTS = {   # name: (label, family, line style)
     "E1": ("E1: vertices frozen", "E1", "-"),
+    "E1bg": ("E1 + random background (vertices frozen)", "E1", "--"),
     "E2": ("E2: vertices move (TS+ default)", "E2", "-"),
     "E2bg": ("E2 + random background", "E2bg", "-"),
     "E2bgslow": ("+ vertex lr x0.1, frozen until 5k", "E2bgslow", "-"),
@@ -45,6 +46,14 @@ VARIANTS = {   # name: (label, family, line style)
     "ls3e2": ("(d) Large Steps, lr 3e-2 (paper)", "ls", "-"),
     "ls3e3": ("(d) Large Steps, lr 3e-3", "ls", "--"),
 }
+FROZEN = ("E1", "E1bg")       # baselines: no vertex motion
+
+
+def frozen_base(v: str) -> str:
+    """The frozen run with the same background as variant v (E1 for E1 and E2, E1bg for the random-background ones)."""
+    return "E1" if v in ("E1", "E2") else "E1bg"
+
+
 # reference categorical palette of the dataviz method, light surface, fixed order; one colour per family
 FAMILY_COLOUR = {"E1": "#257de0", "E2": "#f47230", "E2bg": "#00b894", "E2bgslow": "#f2a600", "a": "#ee7fac",
                  "b": "#008a17", "c": "#6a4ce2", "ls": "#ec4647"}
@@ -80,8 +89,9 @@ def load(root: Path, tokens: list[str], variants: list[str]) -> dict:
                     g = load_mesh(Path(ev["scene"]) / "gt_normalized.ply")
                     gt_area = float(tri_area(np.asarray(g.vertices, np.float64), np.asarray(g.faces)).sum())
                 m = motion(d / f"init_{inp}.npz", run, ev, gt_area) or {}
-                if m and v not in ("E1",) and tr.get("smooth") != "largesteps":
-                    ref = noise_reference(tr["lr_triangles_points_init"], tr["iterations"], start=tr["vertices_move_from"])
+                if m and v not in FROZEN and tr.get("smooth") != "largesteps":
+                    ref = noise_reference(tr["lr_triangles_points_init"], tr["iterations"], start=tr["vertices_move_from"],
+                                          dims=1 if tr.get("smooth") == "normal_only" else 3)
                     m["noise_reference_mean"], m["disp_mean_over_noise_reference"] = ref, m["disp_mean"] / ref
                 elif m:
                     m["noise_reference_mean"] = m["disp_mean_over_noise_reference"] = None
@@ -104,8 +114,12 @@ def load(root: Path, tokens: list[str], variants: list[str]) -> dict:
                     "smooth_lambda": tr.get("smooth_lambda"), "grad_rms_calib": tr.get("grad_rms_calib"),
                     "edge_median": tr.get("edge_median"), "psnr_peak": peak.get("test_psnr"),
                     "psnr_peak_iter": peak.get("iteration"), "curve": curve,
+                    "geo_curve": ev.get("geometry_curve") or [],
                     "colour_boundary": ev.get("colour_boundary"), "where": ev.get("where"),
                     "V": ev["connectivity"]["V"], "T": ev["connectivity"]["T"], "scene": ev["scene"]}
+    for (tok, inp, v), r in R.items():                               # paired: same shape, start and background
+        b = R.get((tok, inp, frozen_base(v)))
+        r["PSNR_gain"] = (r["PSNR"] - b["PSNR"]) if b and r["PSNR"] is not None and b["PSNR"] is not None else None
     return R
 
 
@@ -119,15 +133,16 @@ def best_variant(R: dict, tokens: list[str], variants: list[str]) -> tuple[str |
     proc = [t for t in tokens if not t.endswith("p")]
     valid, best, best_psnr = [], None, -np.inf
     for v in variants:
-        if v == "E1":
+        if v in FROZEN:
             continue
         rows = [R[(t, i, v)] for t in proc for i in STARTS if (t, i, v) in R]
         if len(rows) < 2 * len(proc):
             continue
         if mean(rows, "flipped") < 0.05 and mean(rows, "CD_ratio") <= 1.05:
             valid.append(v)
-            if mean(rows, "PSNR") > best_psnr:
-                best, best_psnr = v, mean(rows, "PSNR")
+            psnr = mean(rows, "PSNR")                                 # None if TS+'s metrics.py failed everywhere
+            if psnr is not None and psnr > best_psnr:
+                best, best_psnr = v, psnr
     return best, valid
 
 
@@ -135,14 +150,15 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
     proc = [t for t in tokens if not t.endswith("p")]
     patch = [t for t in tokens if t.endswith("p")]
     L = []
-    hdr = ("| variant | n | held-out PSNR | SSIM | LPIPS | Chamfer after / before | F1@0.01 after | NC after | "
-           "flipped faces % | AR >= 10 % | area / start | vertex move (% of size) | move / noise ref. | "
+    hdr = ("| variant | n | held-out PSNR | gain over frozen | SSIM | LPIPS | Chamfer after / before | F1@0.01 after | "
+           "NC after | flipped faces % | AR >= 10 % | area / start | vertex move (% of size) | move / noise ref. | "
            "neighbour cos | train min |")
-    sep = "|---|" + "---|" * 14
+    sep = "|---|" + "---|" * 15
 
     def row(v: str, rows: list[dict]) -> str:
         p = lambda k, d=2, s=1.0: "-" if mean(rows, k) is None else f"{mean(rows, k) * s:.{d}f}"
-        return (f"| {VARIANTS[v][0]} | {len(rows)} | {p('PSNR')} | {p('SSIM', 3)} | {p('LPIPS', 3)} | {p('CD_ratio', 3)} | "
+        return (f"| {VARIANTS[v][0]} | {len(rows)} | {p('PSNR')} | {p('PSNR_gain')} | {p('SSIM', 3)} | {p('LPIPS', 3)} | "
+                f"{p('CD_ratio', 3)} | "
                 f"{p('F1_after', 3)} | {p('NC_after', 3)} | {p('flipped', 1, 100)} | {p('ar10_after', 1, 100)} | "
                 f"{p('area_over_start')} | {p('disp_mean', 2)} | {p('disp_over_noise')} | {p('neighbour_cos')} | "
                 f"{p('train_min', 1)} |")
@@ -150,7 +166,9 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
     L += [f"### All variants: mean over {len(proc)} shapes x 2 start meshes (procedural texture)", "",
           "Held-out = the 8 views of `data/scenes_heldout` (no run trains on them), TS+'s own render.py + metrics.py. "
           "Chamfer (protocol v1, x100 frame) of the mesh after training over the start mesh's: below 1 = closer to the "
-          "true surface. Flipped = faces whose normal reversed against the start. Area / start = surface area after "
+          "true surface. Gain over frozen = held-out PSNR minus that of the frozen run with the same shape, start and "
+          "background (E1 for E2, E1 + random background for the others), paired per run: what moving the vertices "
+          "adds. Flipped = faces whose normal reversed against the start. Area / start = surface area after "
           "over before (folds and fly-away triangles add area). Move / noise ref. = mean vertex move over the mean move "
           "of a pure Adam random walk at that variant's learning rate (1 = indistinguishable from noise). Neighbour "
           "cos = mean cosine between the moves of the two ends of each edge (0 = unrelated, 1 = rigid).", "", hdr, sep]
@@ -184,6 +202,23 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
                              f"{f2(cb.get('boundary_to_edge_mean_before'), 3)} | {f2(cb.get('boundary_to_edge_mean_after'), 3)} | "
                              f"{f2(cb.get('edge_length_on_boundary_before'), 3)} | {f2(cb.get('edge_length_on_boundary_after'), 3)} | "
                              f"{f2(cb.get('boundary_closer_share'), 2)} |")
+    L += ["", "### Chamfer during training: start, lowest, and at the end (mean over the procedural runs)", "",
+          "From the vertices saved every 500 iterations (protocol v1, as before / after). The lowest point is what a "
+          "stop at the right iteration would give; it needs a stopping rule that does not see the GT.", "",
+          "| variant | at start | lowest | iteration of lowest (median) | F1@0.01 there | end (30k) | held-out PSNR there |",
+          "|---|---|---|---|---|---|---|"]
+    for v in variants:
+        rows = [R[(t, i, v)] for t in proc for i in STARTS if (t, i, v) in R and R[(t, i, v)]["geo_curve"]]
+        if not rows:
+            continue
+        lows = [min(r["geo_curve"], key=lambda g: g["CD"]) for r in rows]
+        at = [next((c["test_psnr"] for c in r["curve"] if c["iteration"] == lo["iteration"]), None)
+              for r, lo in zip(rows, lows)]
+        at = [x for x in at if x is not None]
+        L.append(f"| {VARIANTS[v][0]} | {np.mean([r['geo_curve'][0]['CD'] for r in rows]):.3f} | "
+                 f"{np.mean([lo['CD'] for lo in lows]):.3f} | {int(np.median([lo['iteration'] for lo in lows]))} | "
+                 f"{np.mean([lo['F1@0.01'] for lo in lows]):.3f} | {np.mean([r['geo_curve'][-1]['CD'] for r in rows]):.3f} | "
+                 f"{f2(float(np.mean(at)) if at else None)} |")
     L += ["", "### Held-out PSNR: peak during training and at the end (mean over the procedural runs)", "",
           "| variant | at start | peak | iteration of peak (median) | end (30k) |", "|---|---|---|---|---|"]
     for v in variants:
@@ -224,20 +259,25 @@ def curves_figure(R: dict, tokens: list[str], variants: list[str], out: Path) ->
     proc = [t for t in tokens if not t.endswith("p")]
 
     def mean_curve(v: str, key: str) -> tuple[np.ndarray, np.ndarray] | None:
-        cs = [R[(t, i, v)]["curve"] for t in proc for i in STARTS if (t, i, v) in R and R[(t, i, v)]["curve"]]
+        src = "geo_curve" if key == "CD" else "curve"
+        cs = [R[(t, i, v)][src] for t in proc for i in STARTS if (t, i, v) in R and R[(t, i, v)][src]]
         if not cs:
             return None
         n = min(len(c) for c in cs)
-        return np.array([c[k]["iteration"] for k in range(n)]), np.mean([[c[k][key] for k in range(n)] for c in cs], 0)
+        return np.array([cs[0][k]["iteration"] for k in range(n)]), np.mean([[c[k][key] for k in range(n)] for c in cs], 0)
 
     plt.rcParams.update({"font.size": 9, "axes.edgecolor": "#999999", "axes.labelcolor": "#191919",
                          "xtick.color": "#666666", "ytick.color": "#666666"})
-    fig, axes = plt.subplots(2, 2, figsize=(12.5, 8.4))
-    panels = [(axes[0, 0], "test_psnr", ["E1", "E2", "E2bg", "E2bgslow"], "Held-out PSNR (dB): the ladder"),
-              (axes[0, 1], "test_psnr", ["E1", "E2bgslow", "a05", "a5", "b", "c05", "c5", "ls3e2", "ls3e3"],
-               "Held-out PSNR (dB): smoothing options on E2bgslow"),
-              (axes[1, 0], "flipped_frac", [v for v in variants if v != "E1"], "Faces flipped against the start (share)"),
-              (axes[1, 1], "disp_mean", [v for v in variants if v != "E1"], "Mean vertex move (scene units)")]
+    fig, axes = plt.subplots(3, 2, figsize=(12.5, 12.6))
+    ladder = ["E1", "E1bg", "E2", "E2bg", "E2bgslow"]
+    smooth = ["E1bg", "E2bgslow", "a05", "a5", "b", "c05", "c5", "ls3e2", "ls3e3"]
+    panels = [(axes[0, 0], "test_psnr", ladder, "Held-out PSNR (dB): the ladder"),
+              (axes[0, 1], "test_psnr", smooth, "Held-out PSNR (dB): smoothing options on E2bgslow"),
+              (axes[1, 0], "CD", ladder, "Chamfer x100 (protocol v1; lower is better): the ladder"),
+              (axes[1, 1], "CD", smooth, "Chamfer x100 (protocol v1; lower is better): smoothing options"),
+              (axes[2, 0], "flipped_frac", [v for v in variants if v not in FROZEN],
+               "Faces flipped against the start (share)"),
+              (axes[2, 1], "disp_mean", [v for v in variants if v not in FROZEN], "Mean vertex move (scene units)")]
     for ax, key, vs, title in panels:
         for v in vs:
             if v not in variants:
@@ -262,19 +302,21 @@ def curves_figure(R: dict, tokens: list[str], variants: list[str], out: Path) ->
 
 def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, inp: str = "tsdf") -> None:
     """Per shape two rows: full object and a zoom (window of the largest in-surface move of the best variant).
-    Columns: start mesh | E2 | best variant (flat-shaded, edges drawn) | held-out photo | E1 render | best render."""
+    Columns: start mesh | E2 | best variant (flat-shaded, edges drawn) | held-out photo | frozen render (same
+    background as the best variant: E1 or E1bg) | best render."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
-    rows = [t for t in tokens if (t, inp, best) in R and (t, inp, "E2") in R]
+    base = frozen_base(best)
+    rows = [t for t in tokens if (t, inp, best) in R and (t, inp, "E2") in R and (t, inp, base) in R]
     fig, axes = plt.subplots(2 * len(rows), 6, figsize=(17.5, 6.1 * len(rows)))
     axes = np.atleast_2d(axes)
     size, zs = 1036, 560
     for r, tok in enumerate(rows):
         s, d, patch = token_dir(root, tok)
         scene_dir = d / "scene"
-        runs = {v: d / f"{inp}_{v}" for v in ("E1", "E2", best)}
+        runs = {v: d / f"{inp}_{v}" for v in (base, "E2", best)}
         k, name = test_view(scene_dir, runs[best])
         c2w = np.array(json.loads((scene_dir / "transforms_test.json").read_text())["frames"][k]["transform_matrix"])
         _, scale = unit_cube_transform(load_mesh(Path(R[(tok, inp, best)]["scene"]) / "gt_normalized.ply"))
@@ -289,7 +331,7 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
         img = lambda p: np.asarray(Image.open(p).convert("RGB").resize((size, size), Image.BICUBIC)) / 255.0
         photo = img(scene_dir / "test" / f"{name}.png")
         rend = lambda run: img(render_dir(run) / f"{k:05d}.png") if render_dir_ok(run) else np.ones((size, size, 3))
-        r1, rb = rend(runs["E1"]), rend(runs[best])
+        r1, rb = rend(runs[base]), rend(runs[best])
         fg = np.any([(im < 0.98).any(2) for im in (wires[0], photo)], 0)
         ys, xs = np.nonzero(fg)
         h = int(max(np.ptp(ys), np.ptp(xs)) / 2 * 1.06) + 6
@@ -298,7 +340,7 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
         zx, zy = zoom_window(v0, f, tang, c2w, size, zh)
         zc, zfov = zoom_camera(c2w, size, zx, zy, zh)
         zooms = [render_mesh(v, f, zc, zs, yfov_deg=zfov, wire=True) for v in (v0, vs["E2"], vs[best])]
-        e = {v: R[(tok, inp, v)] for v in ("E1", "E2", best)}
+        e = {v: R[(tok, inp, v)] for v in (base, "E2", best)}
         lab = f"{s}{' (colour patches)' if patch else ''}"
         full = [(wires[0], f"{lab}\nMeshFlow start: {len(v0):,} V, {len(f):,} T; Chamfer {e[best]['CD_before']:.2f}"),
                 (wires[1], f"E2 (TS+ default)\nChamfer {e['E2']['CD_after']:.2f}; flipped {100 * e['E2']['flipped']:.1f}%; "
@@ -306,7 +348,7 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
                 (wires[2], f"best: {VARIANTS[best][0]}\nChamfer {e[best]['CD_after']:.2f}; flipped {100 * e[best]['flipped']:.1f}%; "
                            f"area x{e[best]['area_over_start']:.2f}"),
                 (photo, f"held-out photo {name}\n(not used in training)"),
-                (r1, f"E1 render (vertices frozen)\nPSNR view {f2(view_psnr(runs['E1'], k))}, 8-view {f2(e['E1']['PSNR'])}"),
+                (r1, f"{VARIANTS[base][0]}\nPSNR view {f2(view_psnr(runs[base], k))}, 8-view {f2(e[base]['PSNR'])}"),
                 (rb, f"best-variant render\nPSNR view {f2(view_psnr(runs[best], k))}, 8-view {f2(e[best]['PSNR'])}")]
         for c, (im, title) in enumerate(full):
             ax = axes[2 * r, c]
@@ -318,7 +360,7 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
             if c in (0, 3):
                 ax.add_patch(Rectangle((zx - zh, zy - zh), 2 * zh, 2 * zh, fill=False, ec="#ec4647", lw=1.2))
         zp = [(zooms[0], "zoom: start"), (zooms[1], "zoom: E2"), (zooms[2], "zoom: best variant"),
-              (photo, "zoom: held-out photo"), (r1, "zoom: E1 render"), (rb, "zoom: best-variant render")]
+              (photo, "zoom: held-out photo"), (r1, "zoom: frozen render"), (rb, "zoom: best-variant render")]
         for c, (im, title) in enumerate(zp):
             ax = axes[2 * r + 1, c]
             ax.imshow(im)
@@ -343,13 +385,15 @@ def main() -> None:
     ap.add_argument("--variants", default=" ".join(VARIANTS))
     ap.add_argument("--out", default=f"docs/results/{DATE}_routeA2.md")
     ap.add_argument("--no-figures", action="store_true")
+    ap.add_argument("--figdir", default="docs/results/figures")
+    ap.add_argument("--summary", default="outputs/routeA2_summary.json")
     args = ap.parse_args()
     root, tokens, variants = Path(args.root), args.tokens.split(), args.variants.split()
     R = load(root, tokens, variants)
     best, valid = best_variant(R, tokens, variants)
     n_exp = len(tokens) * 2 * len(variants)
     print(f"[routeA2_report] {len(R)} of {n_exp} runs; valid {valid}; best {best}")
-    figs = Path("docs/results/figures")
+    figs = Path(args.figdir)
     figs.mkdir(parents=True, exist_ok=True)
     L = [f"# Route A again: variants on the {args.rig} rig ({DATE})", "", "<!-- interp -->", "<!-- /interp -->", "",
          "## Set-up", "",
@@ -362,13 +406,16 @@ def main() -> None:
          "(`slurm/routeA2.sbatch`, `scripts/tsplus_from_mesh.py`).", "",
          "| variant | what changes |", "|---|---|",
          "| E1 | vertices frozen: colours and opacities only (as before) |",
+         "| E1bg | E1 with E2bg's random background: the frozen baseline of every random-background variant (added "
+         "after the smoke test, job 43643607: with the vertices still frozen, the random background alone gave +3.3 dB "
+         "held-out PSNR at 500 iterations, so E1 alone would credit the vertex motion with the background's gain) |",
          "| E2 | vertices move at TS+'s vertex learning rate 0.0015 -> 0.000015, from iteration 1k (as before) |",
          "| E2bg | + a random background colour every iteration; the photo is composited on the same colour with its "
          "alpha, so near-white triangles over the background cost something |",
          "| E2bgslow | + vertex learning rate x0.1 and vertices frozen until 5k, where E1's held-out PSNR has made "
          "72-87% of its gain (first Route A runs) |",
          "| (a) | + penalty on the umbrella Laplacian of the displacement V - V0: coherent moves are free |",
-         "| (b) | + every vertex step projected on the vertex's start normal: no sliding |",
+         "| (b) | + every vertex moves only along its start normal: V = V0 + t n0, Adam on the scalar t; no sliding |",
          "| (c) | + penalty on the umbrella Laplacian of V itself: the classic smoothing, shrinks and rounds |",
          "| (d) | Large Steps (Nicolet et al. 2021, `largesteps`): u = (I + 19 L) V optimised by AdamUniform, "
          "random background, frozen until 5k |", "",
@@ -388,7 +435,7 @@ def main() -> None:
             bf = figs / f"{DATE}_routeA2_before_after.jpg"
             before_after(root, R, tokens, best, bf)
             L += [f"![before / after, best variant](figures/{bf.name})", ""]
-    Path("outputs/routeA2_summary.json").write_text(json.dumps(
+    Path(args.summary).write_text(json.dumps(
         {"|".join(k): {kk: vv for kk, vv in r.items() if kk != "curve"} for k, r in R.items()}
         | {"best": best, "valid": valid}, indent=1))
     out = Path(args.out)

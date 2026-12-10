@@ -187,6 +187,26 @@ def main() -> None:
     for s in shapes:
         L.append(f"| {s} | " + " | ".join(
             f"{R[(s, v)]['CD']:.2f} | {100 * R[(s, v)]['unobserved']:.1f}" if R[(s, v)] else "- | -" for v in RIGS) + " |")
+    old = {"v8": "grid8", "v12": "grid12r3"}      # set B of 6 Dec: same cameras, Mac renders (data/scenes_low)
+    L += ["", "## Reproduction: 8 and 12 views against set B of 6 Dec (same cameras, Mac renders)", "",
+          "The 8- and 12-view rigs here are the cameras of the earlier set B runs (`<shape>_grid8`, `<shape>_grid12r3`, "
+          "VGGT on the Mac renders). Differences come from the renders (Grid vs Mac, see the renderer check), the GPU "
+          "and VGGT's own run-to-run noise.", "",
+          "| rig | metric | set B, Mac renders | now, Grid renders | mean difference | largest per-shape difference |",
+          "|---|---|---|---|---|---|"]
+    for v, o in old.items():
+        pairs = []
+        for s in shapes:
+            f = O / f"{s}_{o}" / "eval" / "equal_count.json"
+            if R[(s, v)] and f.exists():
+                pairs.append((json.loads(f.read_text()), R[(s, v)]))
+        for k, lbl, d in (("CD", "Chamfer", 2), ("F1@0.01", "F1@0.01", 3), ("out@0.02", "outliers > 0.02 (%)", 1)):
+            if not pairs:
+                continue
+            a_, b_ = np.array([p[0][k] for p in pairs]), np.array([p[1][k] for p in pairs])
+            i = int(np.argmax(np.abs(b_ - a_)))
+            L.append(f"| {RIGS[v][2]} ({len(pairs)}) | {lbl} | {a_.mean():.{d}f} | {b_.mean():.{d}f} | "
+                     f"{(b_ - a_).mean():+.{d}f} | {(b_ - a_)[i]:+.{d}f} ({shapes[i] if len(pairs) == len(shapes) else '-'}) |")
     L += ["", "## Renderer check", "",
           f"Grid renders of the 24-view rig (`data/scenes_r24`, pyrender) against the Mac renders of the same rig "
           f"(`data/scenes_low`): {chk['images']} images, mean absolute difference {chk['mean_abs_diff']} levels of 255 "

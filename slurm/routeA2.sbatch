@@ -12,10 +12,12 @@
 # Train views: the rig's views (the pipeline's input); test views: the 8 held-out views of data/scenes_heldout (no run
 # trains on them). Variants (scripts/tsplus_from_mesh.py), each on top of the one before it up to E2bgslow:
 #   E1        frozen vertices (as before)                 E2        vertices move (as before)
+#   E1bg      E1 + random background: the frozen baseline of the random-background variants (smoke test 43643607:
+#             the background alone gave +3.3 dB held-out PSNR at 500 iterations with the vertices frozen)
 #   E2bg      + random background colour every iteration (GT composited with the render alpha)
 #   E2bgslow  + vertex lr x0.1 (TS+ 0.0015 -> 0.00015) and vertices frozen until iteration 5000 (colours settle)
 #   a05, a5   E2bgslow + (a) Laplacian on the displacement V - V0, kappa 0.05 (strong) and 0.5 (weak)
-#   b         E2bgslow + (b) normal-only motion
+#   b         E2bgslow + (b) normal-only motion (V = V0 + t n0, Adam on the scalar t)
 #   c05, c5   E2bgslow + (c) umbrella Laplacian on V, kappa 0.05 and 0.5
 #   ls3e2, ls3e3  random background, frozen until 5000, Large Steps (lambda 19, AdamUniform lr 3e-2 (paper) and 3e-3)
 # MODE=prep   one array task per shape token: (patch shape) the pipeline on the patch photos, MeshFlow start meshes,
@@ -29,7 +31,7 @@ ROOT=$PWD
 RIG=${RIG:?set RIG to the rig chosen in step 1 (v8, v12, v24 or v30)}
 TOKENS=(${TOKENS:-105924 697228 77949 105924p})
 INPUTS=(tsdf gtref)
-VARIANTS=(${VARIANTS:-E1 E2 E2bg E2bgslow a05 a5 b c05 c5 ls3e2 ls3e3})
+VARIANTS=(${VARIANTS:-E1 E1bg E2 E2bg E2bgslow a05 a5 b c05 c5 ls3e2 ls3e3})
 ITERS=${ITERS:-30000}
 OUTROOT=${OUTROOT:-outputs/routeA2}
 TS=$ROOT/.envs/tsplus
@@ -91,6 +93,7 @@ run)
   SLOW="--random_background --lr_triangles_points_init 0.00015 --vertex_freeze_until 5000"
   case $E in
     E1) FL="--lr_triangles_points_init 0" ;;
+    E1bg) FL="--lr_triangles_points_init 0 --random_background" ;;
     E2) FL="" ;;
     E2bg) FL="--random_background" ;;
     E2bgslow) FL="$SLOW" ;;
