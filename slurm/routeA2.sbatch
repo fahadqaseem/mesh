@@ -129,6 +129,12 @@ run)
     && tail -1 $M/eval.log || { echo "$M eval FAILED"; tail -5 $M/eval.log; exit 1; }
   ;;
 report)
+  for t in "${TOKENS[@]}"; do      # in-surface colour-boundary test: patch runs and their procedural control
+    if [ "${t: -1}" = p ]; then
+      python scripts/colour_boundary_check.py --runs $OUTROOT/thingi_${t%p}_patch/*_* $OUTROOT/thingi_${t%p}/*_* \
+        || echo "[report] colour_boundary_check failed; the patch table will lack the in-surface numbers"
+    fi
+  done
   python scripts/routeA2_report.py --root $OUTROOT --rig $RIG --tokens "${TOKENS[*]}" --variants "${VARIANTS[*]}"
   ;;
 esac

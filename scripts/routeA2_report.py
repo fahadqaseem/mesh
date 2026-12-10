@@ -147,6 +147,8 @@ def load(root: Path, tokens: list[str], variants: list[str]) -> dict:
                     "psnr_peak_iter": peak.get("iteration"), "curve": curve,
                     "geo_curve": ev.get("geometry_curve") or [],
                     "colour_boundary": ev.get("colour_boundary"), "where": ev.get("where"),
+                    "cb_in": json.loads((run / "colour_boundary.json").read_text())
+                    if (run / "colour_boundary.json").exists() else None,
                     "V": ev["connectivity"]["V"], "T": ev["connectivity"]["T"], "scene": ev["scene"],
                     **silhouette_split(run, d / "scene", masks)}
     for (tok, inp, v), r in R.items():                               # paired: same shape, start and background
@@ -222,23 +224,44 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
     if patch:
         L += ["", "### Hard-edged colour patches (" + ", ".join(f"thingi_{t.rstrip('p')}" for t in patch) +
               "): do mesh edges move onto the colour boundaries?", "",
-              "Colour boundaries = where the patch colour changes on the GT surface (Voronoi bisectors, exact). "
-              "Boundary -> edge = mean distance from boundary points to the nearest mesh edge (% of object size; lower "
-              "= the boundary is better traced by edges). Edge length on boundary = share of the mesh's edge length "
-              "within 0.5% of a boundary. Closer = share of the moved vertices near a boundary (< 2%) that got closer.",
-              "", "| variant | start | PSNR | Chamfer after / before | flipped % | boundary -> edge before | after | "
-              "edge length on boundary before | after | closer |", "|---|---|" + "---|" * 8]
+              "Colour boundaries = where the patch colour changes on the GT surface (Voronoi bisectors, exact). The "
+              "boundaries lie on the GT surface, so a vertex that only moves towards the surface also gets closer to "
+              "them; every vertex and edge sample is therefore projected onto the GT surface first "
+              "(`scripts/colour_boundary_check.py`), so only motion along the surface counts. Control = the same shape "
+              "with the procedural texture (no colour edges in its photos; same boundary curves, same variant and start). "
+              "On boundary = share of the mesh's edge length within 0.5% of a boundary (the area of that band: about "
+              "5%). Closer = share of the vertices near a boundary (< 2%) that slid along the surface (> 0.1%) and ended "
+              "nearer to it: chance is below 0.5, because random moves away from a curve lengthen the distance more "
+              "often than they shorten it. The patch effect is patch minus control.", "",
+              "| variant | start | photos | PSNR | Chamfer after / before | flipped % | on boundary before | after | "
+              "closer | vertices near a boundary that slid |", "|---|---|---|" + "---|" * 7]
+        effects = {}
         for t in patch:
-            for inp in STARTS:
-                for v in variants:
-                    r = R.get((t, inp, v))
-                    if not r:
-                        continue
-                    cb = r.get("colour_boundary") or {}
-                    L.append(f"| {VARIANTS[v][0]} | {inp} | {f2(r['PSNR'])} | {r['CD_ratio']:.3f} | {100 * r['flipped']:.1f} | "
-                             f"{f2(cb.get('boundary_to_edge_mean_before'), 3)} | {f2(cb.get('boundary_to_edge_mean_after'), 3)} | "
-                             f"{f2(cb.get('edge_length_on_boundary_before'), 3)} | {f2(cb.get('edge_length_on_boundary_after'), 3)} | "
-                             f"{f2(cb.get('boundary_closer_share'), 2)} |")
+            base = t.rstrip("p")
+            for v in variants:
+                for inp in STARTS:
+                    for tok, label in ((t, "patches"), (base, "procedural (control)")):
+                        r = R.get((tok, inp, v))
+                        if not r:
+                            continue
+                        cb = r.get("cb_in") or {}
+                        L.append(f"| {VARIANTS[v][0]} | {inp} | {label} | {f2(r['PSNR'])} | {r['CD_ratio']:.3f} | "
+                                 f"{100 * r['flipped']:.1f} | {f2(cb.get('edge_length_on_boundary_before'), 3)} | "
+                                 f"{f2(cb.get('edge_length_on_boundary_after'), 3)} | {f2(cb.get('closer_share'), 2)} | "
+                                 f"{cb.get('near_slid_vertices', '-')} of {cb.get('near_vertices', '-')} |")
+                    a, c = (R.get((t, inp, v)) or {}).get("cb_in"), (R.get((base, inp, v)) or {}).get("cb_in")
+                    if a and c and a.get("closer_share") is not None and c.get("closer_share") is not None:
+                        d_on = ((a["edge_length_on_boundary_after"] - a["edge_length_on_boundary_before"])
+                                - (c["edge_length_on_boundary_after"] - c["edge_length_on_boundary_before"]))
+                        effects.setdefault(v, []).append((inp, d_on, a["closer_share"] - c["closer_share"]))
+        if effects:
+            L += ["", "Patch effect (patch minus control) per variant: change of the on-boundary share, and of the closer "
+                  "share; positive = edges and vertices moved onto the colour boundaries more than without colour edges.",
+                  "", "| variant | start | on-boundary change, patch minus control | closer, patch minus control |",
+                  "|---|---|---|---|"]
+            for v, rows in effects.items():
+                for inp, d_on, d_cl in rows:
+                    L.append(f"| {VARIANTS[v][0]} | {inp} | {d_on:+.3f} | {d_cl:+.2f} |")
     L += ["", "### Chamfer during training: start, lowest, and at the end (mean over the procedural runs)", "",
           "From the vertices saved every 500 iterations (protocol v1, as before / after). The lowest point is what a "
           "stop at the right iteration would give; it needs a stopping rule that does not see the GT.", "",
