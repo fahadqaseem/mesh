@@ -23,8 +23,11 @@ are bit-identical. 2.6-5.0 min per run, about 1 GiB of GPU memory (1.4-1.6 GiB f
   -0.11), which fits the folded layers covering more of the GT rather than a better surface.
 - TSDF starts also throw vertices far away: 40-191 vertices per run moved more than a quarter of the object size (up to
   1.7-2.6 object sizes), and 65-97% of them ended near-white. The large triangles they pull across the white background
-  are then nearly invisible to the photometric loss (mean Hausdorff 21 → 182). GT-points starts have 1-4 such
-  vertices, none white.
+  are then nearly invisible to the photometric loss in the training views (mean Hausdorff 21 → 182), but in held-out
+  views they can cover the object (thingi_77949 figure: a white wedge cuts its lower right). They start mostly where
+  the rig sees least: 56-91% in the lowest 15% of the height (all vertices: 7-19%; the lowest camera ring is at -10°)
+  and 23-58% on the open boundary of the TSDF mesh (all vertices: 4-9%). GT-points starts have 1-4 such vertices,
+  none white.
 
 **Why: most of the vertex motion is optimiser noise.**
 - The mean move is 0.78-1.30x what Adam gives pure-noise gradients at TS+'s vertex learning rate (the reference in the
