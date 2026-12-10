@@ -32,7 +32,7 @@ mkdir -p $D
 [ -d $D/scene/normals ] || tsp python scripts/tsplus_normals.py --scene $D/scene
 ln -sfn init_tsdf.npz $D/init_gtref.npz                       # the report wants both starts: the same runs stand in
 DONE=""
-for V in "E1:--lr_triangles_points_init 0" "E1bg:--lr_triangles_points_init 0 --random_background" \
+for V in "E1:--lr_triangles_points_init 0" "E1bg:--lr_triangles_points_init 0 --random_background" "E2:" \
          "E2bg:--random_background" "a05:--random_background --smooth disp_lap" \
          "b:--random_background --smooth normal_only" "c05:--random_background --smooth umbrella" \
          "ls3e2:--random_background --smooth largesteps"; do

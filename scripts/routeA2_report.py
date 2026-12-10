@@ -309,24 +309,28 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
     base = frozen_base(best)
-    rows = [t for t in tokens if (t, inp, best) in R and (t, inp, "E2") in R and (t, inp, base) in R]
+    cmp = "E2" if any((t, inp, "E2") in R for t in tokens) else "E2bg"       # TS+ default motion (E2bg in tests)
+    rows = [t for t in tokens if (t, inp, best) in R and (t, inp, cmp) in R and (t, inp, base) in R]
+    if not rows:
+        print(f"[routeA2_report] before / after skipped: no shape has {best}, {cmp} and {base} runs")
+        return
     fig, axes = plt.subplots(2 * len(rows), 6, figsize=(17.5, 6.1 * len(rows)))
     axes = np.atleast_2d(axes)
     size, zs = 1036, 560
     for r, tok in enumerate(rows):
         s, d, patch = token_dir(root, tok)
         scene_dir = d / "scene"
-        runs = {v: d / f"{inp}_{v}" for v in (base, "E2", best)}
+        runs = {v: d / f"{inp}_{v}" for v in (base, cmp, best)}
         k, name = test_view(scene_dir, runs[best])
         c2w = np.array(json.loads((scene_dir / "transforms_test.json").read_text())["frames"][k]["transform_matrix"])
         _, scale = unit_cube_transform(load_mesh(Path(R[(tok, inp, best)]["scene"]) / "gt_normalized.ply"))
         a = np.load(d / f"init_{inp}.npz")
         v0, f = a["vertices"].astype(np.float64), a["faces"]
-        vs = {v: np.load(runs[v] / "tsplus_mesh.npz")["vertices"].astype(np.float64) for v in ("E2", best)}
+        vs = {v: np.load(runs[v] / "tsplus_mesh.npz")["vertices"].astype(np.float64) for v in (cmp, best)}
         dd = vs[best] - v0
         n0 = vertex_normals(v0, f)
         tang = np.linalg.norm(dd - (dd * n0).sum(1, keepdims=True) * n0, axis=1)
-        wires = [render_mesh(v0, f, c2w, size, wire=True), render_mesh(vs["E2"], f, c2w, size, wire=True),
+        wires = [render_mesh(v0, f, c2w, size, wire=True), render_mesh(vs[cmp], f, c2w, size, wire=True),
                  render_mesh(vs[best], f, c2w, size, wire=True)]
         img = lambda p: np.asarray(Image.open(p).convert("RGB").resize((size, size), Image.BICUBIC)) / 255.0
         photo = img(scene_dir / "test" / f"{name}.png")
@@ -339,12 +343,12 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
         zh = max(int(0.22 * h), 24)
         zx, zy = zoom_window(v0, f, tang, c2w, size, zh)
         zc, zfov = zoom_camera(c2w, size, zx, zy, zh)
-        zooms = [render_mesh(v, f, zc, zs, yfov_deg=zfov, wire=True) for v in (v0, vs["E2"], vs[best])]
-        e = {v: R[(tok, inp, v)] for v in (base, "E2", best)}
+        zooms = [render_mesh(v, f, zc, zs, yfov_deg=zfov, wire=True) for v in (v0, vs[cmp], vs[best])]
+        e = {v: R[(tok, inp, v)] for v in (base, cmp, best)}
         lab = f"{s}{' (colour patches)' if patch else ''}"
         full = [(wires[0], f"{lab}\nMeshFlow start: {len(v0):,} V, {len(f):,} T; Chamfer {e[best]['CD_before']:.2f}"),
-                (wires[1], f"E2 (TS+ default)\nChamfer {e['E2']['CD_after']:.2f}; flipped {100 * e['E2']['flipped']:.1f}%; "
-                           f"area x{e['E2']['area_over_start']:.1f}"),
+                (wires[1], f"{VARIANTS[cmp][0]}\nChamfer {e[cmp]['CD_after']:.2f}; flipped {100 * e[cmp]['flipped']:.1f}%; "
+                           f"area x{e[cmp]['area_over_start']:.1f}"),
                 (wires[2], f"best: {VARIANTS[best][0]}\nChamfer {e[best]['CD_after']:.2f}; flipped {100 * e[best]['flipped']:.1f}%; "
                            f"area x{e[best]['area_over_start']:.2f}"),
                 (photo, f"held-out photo {name}\n(not used in training)"),
@@ -359,7 +363,7 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
             ax.set_axis_off()
             if c in (0, 3):
                 ax.add_patch(Rectangle((zx - zh, zy - zh), 2 * zh, 2 * zh, fill=False, ec="#ec4647", lw=1.2))
-        zp = [(zooms[0], "zoom: start"), (zooms[1], "zoom: E2"), (zooms[2], "zoom: best variant"),
+        zp = [(zooms[0], "zoom: start"), (zooms[1], f"zoom: {cmp}"), (zooms[2], "zoom: best variant"),
               (photo, "zoom: held-out photo"), (r1, "zoom: frozen render"), (rb, "zoom: best-variant render")]
         for c, (im, title) in enumerate(zp):
             ax = axes[2 * r + 1, c]

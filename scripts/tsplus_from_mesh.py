@@ -45,7 +45,7 @@ Variants of the 10 Dec plan (step 2), all in memory as well:
   kappa = --smooth_kappa. So one vertex kappa e / 1.17 off its neighbours' mean (displacement for (a), position for
   (c)) is pulled back as hard as the typical photometric push.
 - every --curve_every iterations: PSNR and L1 of the held-out (test) views and the training views (white
-  background, rendered as render.py renders: 4x supersampling), mean vertex displacement and faces flipped against the start, into tsplus_run.json "curve"; the
+  background, rendered as render.py renders a saved model: 4x supersampling, solid triangles), mean vertex displacement and faces flipped against the start, into tsplus_run.json "curve"; the
   vertices themselves into <model>/curve_vertices.npz (geometry over iterations: scripts/tsplus_mesh_eval.py).
 """
 from __future__ import annotations
@@ -300,17 +300,20 @@ def main() -> None:
 
     @torch.no_grad()
     def curve_point(iteration, scene, render_fn, render_args):
-        """Rendered as TS+'s render.py renders the final model (triangles.scaling = 4: 4x supersampling, area-pooled;
-        render.py:49), whatever the training's current scaling (1 until 20k, 2 until 25k, 4 after; train.py:100-103),
-        so the curve's last point is the final metric and the curve has no step at 20k / 25k. The held-out PSNR at
-        the training's scaling is kept as test_psnr_train_scaling (sub-pixel slivers show in the gap)."""
+        """Rendered as TS+'s render.py renders a saved model: triangles.scaling = 4 (4x supersampling, area-pooled;
+        render.py:49) and opacity_floor = 0.9999 (load_parameters, scene/triangle_model.py:136: solid triangles).
+        Training renders at scaling 1 until 20k (2 until 25k, then 4; train.py:100-103) and with an opacity floor of 0
+        until 5k that ramps to 0.9999 at 24k (train.py:255-261), so before 24k the trained state is a semi-transparent
+        soup and not the mesh render.py scores. Each point is the held-out PSNR the solid mesh would get if training
+        stopped there; the last one is render.py's number. Setting the floor attribute changes only the activation,
+        not the stored logits, so training is unaffected. The as-trained value: test_psnr_train_state."""
         pipe, bg = render_args
         row = {"iteration": iteration - 1 if iteration == 1 else iteration}   # at iteration 1: the start state
         tri = scene.triangles
-        train_scaling = tri.scaling
+        train_scaling, train_floor = tri.scaling, tri.opacity_floor
 
-        def psnr_l1(cams, scaling):
-            tri.scaling = scaling
+        def psnr_l1(cams, scaling, floor):
+            tri.scaling, tri.opacity_floor = scaling, floor
             ps, l1 = [], []
             for cam in cams:
                 img = torch.clamp(render_fn(cam, tri, pipe, bg)["render"], 0.0, 1.0)
@@ -319,12 +322,14 @@ def main() -> None:
                 l1.append(float((img - gt).abs().mean()))
             return float(np.mean(ps)), float(np.mean(l1))
 
-        with torch.no_grad():
-            for name, cams in (("test", scene.getTestCameras()), ("train", scene.getTrainCameras())):
-                row[f"{name}_psnr"], row[f"{name}_l1"] = psnr_l1(cams, 4)
-            row["test_psnr_train_scaling"] = psnr_l1(scene.getTestCameras(), train_scaling)[0]
-        tri.scaling = train_scaling
-        row["train_scaling"] = train_scaling
+        try:
+            with torch.no_grad():
+                for name, cams in (("test", scene.getTestCameras()), ("train", scene.getTrainCameras())):
+                    row[f"{name}_psnr"], row[f"{name}_l1"] = psnr_l1(cams, 4, 0.9999)
+                row["test_psnr_train_state"] = psnr_l1(scene.getTestCameras(), train_scaling, train_floor)[0]
+        finally:
+            tri.scaling, tri.opacity_floor = train_scaling, train_floor
+        row["train_scaling"], row["opacity_floor"] = train_scaling, float(train_floor)
         v = scene.triangles.vertices.detach()
         fn = face_normals(v, STATE["faces0"])
         ok = (fn.norm(dim=1) > 0) & (STATE["fn0"].norm(dim=1) > 0)

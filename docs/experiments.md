@@ -76,9 +76,13 @@ Next:
      principal axis is one plane's normal, partly flat ones. Their faces are 5% of the faces but 25% of the area, so
      NC (area-weighted samples) drops to 0.40. Kept as (b); a normal-space version (2 directions at creases) is a
      follow-up if (b) looks useful.
-  3. The curve rendered at the training's resolution (1x until 20k) disagreed with render.py's 4x number by -3.0 to
-     +2.1 dB, with the sign depending on the variant (1x sampling hides sub-pixel slivers). Curve points now render at
-     4x like render.py; the 1x value is kept as `test_psnr_train_scaling`.
+  3. The curve disagreed with render.py + metrics.py by -3.0 to +2.1 dB, with the sign depending on the variant. Two
+     causes: render.py renders at 4x supersampling (training: 1x until 20k), the smaller one (<= 0.4 dB here); and,
+     mainly, TS+ reloads a saved model with an opacity floor of 0.9999 (`load_parameters`, solid triangles) while in
+     training the floor is 0 until 5k and only reaches 0.9999 at 24k. So before 24k the trained state is a
+     semi-transparent soup: frozen E1 scored 1.9 dB lower than its solid mesh, E2bg 2.9 dB higher (transparency hides
+     its folds). Curve points now render as render.py renders a checkpoint (4x, floor 0.9999): the held-out PSNR the
+     solid mesh would get if training stopped there; the as-trained value is kept as `test_psnr_train_state`.
   4. E2bg's geometry got better within 1,000 moving iterations (Chamfer 5.08 -> 3.64, F1 0.22 -> 0.65) while the mesh
      crumpled (area x5.5, 33.5% flipped). The first Route A's E2 ended at Chamfer 35.4 after 30k. The runs now save
      their vertices every 500 iterations (`curve_vertices.npz`) and the eval scores each (`geometry_curve`): Chamfer
