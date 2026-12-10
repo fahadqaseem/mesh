@@ -47,6 +47,25 @@ Next:
 
 ## Runs
 
+### 2026-12-10  render_grid (renders on the Grid that match the Mac renders; step 1 of the plan of 10 Dec)
+- Goal: render the 24 / 30-view and held-out rigs on the Grid with the same look as every earlier scene (Mac renders).
+- Env: `.envs/render` (`slurm/setup_render_env.sbatch`): pyrender 0.1.45 on OSMesa from conda-forge mesalib 24.3.4
+  (25.x has no OSMesa: Mesa 25.1 removed it; first build 43643409 failed for that reason), PyOpenGL 3.1.7,
+  trimesh 4.10.1, numpy 2.2.6 (as `.envs/p2m`).
+- Check: view 0 and 13 of thingi_77949 / 105924 / 697228 at the Mac settings vs `data/scenes_low` (jobs 43643482,
+  43643487, 43643536). Same cameras and texture, but OSMesa's images are 1.57x darker: Mac = 1.57 x Grid^0.95 per
+  channel (residual 1 level of 255), i.e. the Mac's light came out about 3x brighter in linear terms; and OSMesa has no
+  multisampling (binary alpha). Sweep of light / ambient and supersampling: light 9, ambient 0.9 (3x the nominal 3 and
+  0.3) gives interior |diff| 1.2 levels (signed +0.3); silhouette band 14.2 / 7.9 / 5.8 levels at 1x / 2x / 3x
+  supersampling. sRGB encoding instead of a brighter light: interior 11 levels and too little saturation, rejected.
+- Adopted: `render_views.py --preset grid` (light 9, ambient 0.9, 3x3 supersampling). On all 12 set B shapes (36 views of
+  the new `data/scenes_r24` vs `data/scenes_low`): interior |diff| 1.34 levels (worst view 2.3), signed +0.58,
+  silhouette band 6.4, whole image 0.51. Alpha masks (second render on black) have fractional edges.
+- Also: `--texture patches` (24 Voronoi cells of a fixed palette, hard edges, faces subdivided to 0.008); thingi_105924
+  subdivides to 17.5M faces (11.5 GB peak at render time: its long CAD triangles split 4^k times).
+- Takeaway: the 8- and 12-view rows of the rig table use the same cameras and (to 1-2 levels) the same images as the
+  earlier set B runs, so they double as a reproduction check.
+
 ### 2026-12-10  routeA_tsplus (Route A: TS+ from the MeshFlow mesh, topology fixed)
 - Command: `slurm/tsplus_routeA.sbatch` per shape (jobs 43643044-46; first try 43642793-95 failed at scene load,
   Pillow 12, fixed in 1d5b96e); report job 43643047 (`scripts/tsplus_report.py`); `scripts/tsplus_normal_check.py`.

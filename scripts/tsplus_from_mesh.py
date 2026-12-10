@@ -143,13 +143,21 @@ def main() -> None:
             from largesteps.parameterize import from_differential, to_differential
             M = compute_matrix(v0, f.long(), lambda_=args.ls_lambda)
             u = nn.Parameter(to_differential(M, v0).detach().clone())
-            back = float((from_differential(M, u.detach()) - v0).abs().max())
-            STATE.update(ls_M=M, ls_u=u, ls_opt=AdamUniform([u], lr=args.ls_lr), ls_solve=from_differential,
+            solve, solver = from_differential, "largesteps (cholespy)"
+            try:
+                back = float((solve(M, u.detach()) - v0).abs().max())
+            except Exception as err:                                  # e.g. index dtypes of another cholespy
+                print(f"[tsplus_from_mesh] cholespy solver failed ({type(err).__name__}: {err}); dense torch Cholesky")
+                chol = torch.linalg.cholesky(M.to_dense().double())
+                solve = lambda _M, b: torch.cholesky_solve(b.double(), chol).float()   # noqa: E731
+                solver = "dense torch Cholesky of the same I + lambda L"
+                back = float((solve(M, u.detach()) - v0).abs().max())
+            STATE.update(ls_M=M, ls_u=u, ls_opt=AdamUniform([u], lr=args.ls_lr), ls_solve=solve, ls_solver=solver,
                          ls_roundtrip_max_err=back,
                          ls_sched=get_expon_lr_func(lr_init=args.ls_lr, lr_final=args.ls_lr / 100,
                                                     lr_delay_mult=0.01, max_steps=30_000))
             print(f"[tsplus_from_mesh] Large Steps: lambda {args.ls_lambda}, lr {args.ls_lr}, M {tuple(M.shape)} "
-                  f"nnz {M._nnz():,}; round trip max error {back:.2e}")
+                  f"nnz {M._nnz():,}; solver {solver}; round trip max error {back:.2e}")
 
         def hook(g):
             it = STATE["iteration"]
@@ -354,7 +362,8 @@ def main() -> None:
            "smooth_lambda": STATE["smooth_lambda"], "grad_rms_calib": STATE["grad_rms_calib"],
            "edge_median": STATE["edge_median"], "ls_lambda": args.ls_lambda if args.smooth == "largesteps" else None,
            "ls_lr": args.ls_lr if args.smooth == "largesteps" else None,
-           "ls_roundtrip_max_err": STATE.get("ls_roundtrip_max_err"), "curve": STATE["curve"],
+           "ls_roundtrip_max_err": STATE.get("ls_roundtrip_max_err"), "ls_solver": STATE.get("ls_solver"),
+           "curve": STATE["curve"],
            "train_s": train_s, "gpu_peak_allocated_gib": torch.cuda.max_memory_allocated() / 2 ** 30,
            "gpu_peak_reserved_gib": torch.cuda.max_memory_reserved() / 2 ** 30,
            "gpu": torch.cuda.get_device_name(0), "torch": torch.__version__}
