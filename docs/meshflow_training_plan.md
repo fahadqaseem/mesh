@@ -101,6 +101,10 @@ bf16 peaks (989 vs 362 TFLOPS), that is about 48,000 L40S-hours. We fine-tune in
 - **ShapeNetCore v2** (Prof. Zhong's dataset for the next experiments): 55 categories, about 51K models.
   - Use the official train/val/test split.
   - Our 20-30-view ShapeNet evaluation objects come only from the test split.
+  - **Evaluation objects never enter training (Fahad, 10 Dec).** Every object we evaluate on (the ShapeNet Route A
+    objects, any later evaluation object) goes in one exclusion list of ShapeNet IDs. The data loader drops those IDs
+    from every split, even if the official split puts them in train or val, plus any mesh with the same geometry
+    hash (ShapeNet has duplicates across IDs). A test checks the built training index against the list.
   - Objaverse is an option for more artist-like topology (licence per object).
 - **Thingi10K stays out of training:** it is our test set.
 
