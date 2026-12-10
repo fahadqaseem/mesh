@@ -9,10 +9,11 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
   - Adapter: `scripts/tsplus_prep.py`, `tsplus_normals.py`, `tsplus_from_mesh.py`, `tsplus_mesh_eval.py`,
     `tsplus_report.py`, `slurm/tsplus_routeA.sbatch`.
   - Checked so far: the CPU parts in a dry run on fake TS+ output; the GPU runner by reading it against the TS+ source.
-  - **Jobs:** one per shape, 43642793 (thingi_105924), 43642794 (thingi_697228) and 43642795 (thingi_77949), 3 h each,
-    plus report job 43642796.
-  - **Queue:** galhp is full (one node down, about 13 higher-priority jobs of another user ahead). Expected start:
-    this evening; the scheduler gives no estimate.
+  - **First try failed, fixed:** jobs 43642793-95 got GPUs early (06:53-07:08); the start meshes and normals were
+    made, but all 12 runs stopped at scene load. TS+'s Blender reader builds images with `dtype=np.byte`, which
+    Pillow 12 rejects. Fixed at run time (`scripts/tsplus_compat.py`; third_party untouched), checked on a CPU node.
+  - **Jobs now:** one per shape, 43643044 (thingi_105924), 43643045 (thingi_697228) and 43643046 (thingi_77949),
+    3 h each, plus report job 43643047; pending on galhp resources (10 Dec 07:15).
   - Report: `docs/results/2026-12-10_routeA_tsplus.md`.
 - **Task 2:** `docs/meshflow_training_plan.md` (design only). N is a config value, not a weight shape. Fine-tune in
   stages: about 120 GPU-hours for 4K and 10K, about 250-300 with 20K+.
