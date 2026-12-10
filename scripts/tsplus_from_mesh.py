@@ -16,6 +16,7 @@ its train.py and changes, in memory, before train.training() runs:
    maximum blending weight over the training views is <= 0.5); its would-delete mask is saved.
 3. sceneLoadTypeCallbacks["Blender"] -> the same reader plus our Metric3D normal maps (<scene>/normals/<image>.png,
    scripts/tsplus_normals.py) on the training cameras; train.py:140 needs them, the Blender reader leaves them None.
+   The reader's image conversion is first fixed for Pillow 12 (scripts/tsplus_compat.py).
 Then train.lpips_fn is set (training_report reads it as a module global, train.py:349) and train.training() runs.
 At the end it checks that V and T are unchanged and the face array is identical, saves <model>/tsplus_mesh.npz
 (vertices, faces, RGB from the SH DC term, opacity) and <model>/tsplus_run.json; exit code 3 if the topology changed.
@@ -48,6 +49,9 @@ def main() -> None:
     from scene.triangle_model import TriangleModel
     from utils.general_utils import inverse_sigmoid, safe_state
     from utils.sh_utils import RGB2SH, SH2RGB
+
+    from tsplus_compat import patch_blender_reader                    # Pillow 12 vs TS+'s Blender reader
+    patch_blender_reader()
 
     parser = ArgumentParser(description="TS+ from a fixed mesh")
     lp, op, pp = ModelParams(parser), OptimizationParams(parser), PipelineParams(parser)

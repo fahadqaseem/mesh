@@ -16,7 +16,8 @@
 #      the TSDF cloud (scripts/tsplus_prep.py); Metric3D normals of the train views (scripts/tsplus_normals.py).
 #   3. Runs (scripts/tsplus_from_mesh.py, TS+ defaults otherwise): E1 frozen vertices (--lr_triangles_points_init 0),
 #      E2 vertices move; both with --densify_until_iter 0 --start_pruning 1000000 and the clean-up guard.
-#      Then TS+'s unmodified render.py (held-out views) and metrics.py, and scripts/tsplus_mesh_eval.py.
+#      Then TS+'s render.py (held-out views; through scripts/tsplus_render.py for the Pillow 12 fix of the Blender
+#      reader, scripts/tsplus_compat.py) and metrics.py, and scripts/tsplus_mesh_eval.py.
 # Env knobs: SHAPES, INPUTS ("tsdf gtref"), RUNS ("E1 E2"), ITERS (30000), OUTROOT, EVAL (1), REPORT (1).
 # GPU memory: nvidia-smi sampled every second per run (whole-GPU usage, includes the CUDA context).
 source slurm/common.sh
@@ -72,7 +73,7 @@ for i in $SHAPES; do
           kill $SMI || true; echo "$M FAILED"; tail -20 $M/train.log; continue
         fi
         t1=$(date +%s)
-        (cd third_party/triangle-splatting2 && tsp python render.py --iteration -1 -m $ROOT/$M --skip_train --quiet \
+        (cd third_party/triangle-splatting2 && tsp python $ROOT/scripts/tsplus_render.py --iteration -1 -m $ROOT/$M --skip_train --quiet \
             && tsp python metrics.py -m $ROOT/$M) > $M/render.log 2>&1 || { echo "$M render/metrics FAILED"; tail -5 $M/render.log; }
         t2=$(date +%s)
         kill $SMI || true
