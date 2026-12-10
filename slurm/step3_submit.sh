@@ -10,7 +10,8 @@
 #   outputs/routeA2_summary.json), OUTROOT (outputs/routeA_shapenet), DATE (today), PAR (runs at once, 8),
 #   GPU_PARTITIONS (galhp,gmsap), EXTRA (a5: also step 2's runner-up by the rule, the weak Laplacian of the
 #   displacement, ahead of the best (c5) on the object in 6 of 6 runs and behind it only on leftover triangles; the
-#   figure still shows BEST; EXTRA= skips it)
+#   figure still shows BEST; EXTRA= skips it), QUEUE (Route A runs through a queue, 4 per GPU, QUEUE_JOBS jobs (3):
+#   GPUs were scarce on 10 Dec; QUEUE= gives one GPU per run instead)
 set -euo pipefail
 cd ~/mesh
 LIST=${LIST:-configs/shapenet_shapes.txt}
@@ -36,13 +37,11 @@ else
   PIPE=$(sbatch --parsable $G --array=0-$(( ${#SC[@]} - 1 )) --export=ALL slurm/rigs.sbatch)
 fi
 V="E1 E1bg $BEST"; for x in ${EXTRA-a5}; do [[ " $V " == *" $x "* ]] || V="$V $x"; done
+export QUEUE=${QUEUE-$PWD/outputs/routeA_shapenet_queue_$(date +%m%d_%H%M)}
 export RIG=v24 TOKENS="${SC[*]}" VARIANTS="$V" OUTROOT=${OUTROOT:-outputs/routeA_shapenet} AFTER=$PIPE \
        REPORT_ARGS="--name routeA_shapenet --date $DATE --best $BEST" \
        REPORT_TITLE="Route A on ShapeNet: vertices frozen vs the best variant of step 2"
-if [ -n "${DRY:-}" ]; then
-  echo "+ RIG=$RIG TOKENS=\"$TOKENS\" VARIANTS=\"$VARIANTS\" OUTROOT=$OUTROOT AFTER=$AFTER"
-  echo "  REPORT_ARGS=\"$REPORT_ARGS\" REPORT_TITLE=\"$REPORT_TITLE\" bash slurm/routeA2_submit.sh"
-else
-  bash slurm/routeA2_submit.sh
-fi
+[ -n "${DRY:-}" ] && echo "+ RIG=$RIG TOKENS=\"$TOKENS\" VARIANTS=\"$VARIANTS\" OUTROOT=$OUTROOT AFTER=$AFTER QUEUE=$QUEUE
+  REPORT_ARGS=\"$REPORT_ARGS\" REPORT_TITLE=\"$REPORT_TITLE\" bash slurm/routeA2_submit.sh"
+bash slurm/routeA2_submit.sh     # with DRY it only prints its sbatch lines
 echo "[step3] pipeline $PIPE (${#SC[@]} scenes, v24), then Route A ($VARIANTS) -> docs/results/${DATE}_routeA_shapenet.md"

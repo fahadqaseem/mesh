@@ -17,8 +17,8 @@ Plan of 10 Dec (Fahad; `docs/decisions.md`, 2026-12-10):
          2.3 GB), screens them (`scripts/shapenet_screen.py`), renders the 5 picks with the 24-view rig and the
          held-out views (`prep_dataset.py --ids pick.txt`);
        - then `bash slurm/step3_submit.sh` (GPU): pipeline (`rigs.sbatch`, v24), Route A with E1, E1bg, step 2's
-         best variant (c5) and a5 (`EXTRA`), report `docs/results/<date>_routeA_shapenet.md` (`DRY=1` prints the
-         jobs first).
+         best variant (c5) and a5 (`EXTRA`); the 40 runs go through a queue, 4 per GPU (`QUEUE=` for one GPU per
+         run); report `docs/results/<date>_routeA_shapenet.md` (`DRY=1` prints every job first).
 Earlier items still open:
 4. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
        `docs/meshflow_training_plan.md` (design only; evaluation objects excluded from every training split). No
