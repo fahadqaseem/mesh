@@ -7,8 +7,9 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 1. [ ] **Route A (Dec 7 decision):** Triangle Splatting+ from the MeshFlow mesh, faces fixed, vertices move. Adapter
        implemented 10 Dec (`scripts/tsplus_prep.py`, `tsplus_normals.py`, `tsplus_from_mesh.py`, `tsplus_mesh_eval.py`,
        `tsplus_report.py`, `slurm/tsplus_routeA.sbatch`); E1 (vertices frozen) and E2 (vertices move) on thingi_105924,
-       thingi_697228, thingi_77949, start meshes from the TSDF cloud and from clean GT points; smoke job 43642739, full
-       job 43642756. Next: report `docs/results/2026-12-10_routeA_tsplus.md` for the 11 Dec meeting.
+       thingi_697228, thingi_77949, start meshes from the TSDF cloud and from clean GT points; one job per shape
+       (43642793-43642795, 3 h each; the first run of each is its smoke test) and a report job (43642796); galhp was
+       full on 10 Dec. Next: report `docs/results/2026-12-10_routeA_tsplus.md` for the 11 Dec meeting.
 2. [ ] Shape smoothing term for Route A (Dec 7 decision), after the E1/E2 results.
 3. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
        `docs/meshflow_training_plan.md` (10 Dec, design only). No training yet.
