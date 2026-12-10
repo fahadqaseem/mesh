@@ -29,7 +29,13 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
 - **Step 3, ShapeNet: waiting for access.**
   - `hf auth whoami` = fahadqaseem, but downloads from ShapeNet/ShapeNetCore still answer 403 (GatedRepoError,
     checked 10 Dec, 11:43).
-  - `prep_dataset.py --render-args "--preset grid ..."` is ready for the rig.
+  - Ready to start as soon as access arrives: `sbatch slurm/shapenet_prep.sbatch` (CPU). It downloads 10 candidate
+    synsets (about 2.3 GB, pinned), screens them for part colours and hidden interior parts (rule fixed in
+    decisions.md), and renders the 5 picked objects with the 24-view rig and the held-out views. The picks are added
+    to `configs/eval_exclusion_shapenet.txt`.
+  - Fixed on the way: material colours without UVs rendered grey, and ShapeNet faces with flipped winding would have
+    shown holes (pyrender culls back faces in depth-only passes whatever the flags). `--two-sided` is on for
+    ShapeNet.
 - **Git:** pushing works again, over SSH (`git@github.com:fahadqaseem/mesh.git`). HTTPS push waits on VS Code's
   credential helper. Everything is pushed.
 

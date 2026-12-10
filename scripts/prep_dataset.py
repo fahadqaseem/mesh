@@ -106,6 +106,7 @@ def main() -> None:
     ap.add_argument("--exclusion-list", default="configs/eval_exclusion_shapenet.txt",
                     help="ShapeNet evaluation objects are appended here; MeshFlow training drops every ID listed "
                          "(docs/meshflow_training_plan.md, Fahad 10 Dec)")
+    ap.add_argument("--list-file", default="", help="where the list of chosen models goes (configs/<dataset>_shapes.txt)")
     ap.add_argument("--render-args", default="",
                     help='extra flags for scripts/render_views.py, e.g. "--preset grid --masks --n 8 --elevations 20,50,-10"')
     args = ap.parse_args()
@@ -124,7 +125,7 @@ def main() -> None:
         chosen = [by_id[s] for s in ids]
     else:
         chosen = pick(models, args.n, args.seed)
-    lst = Path(f"configs/{args.dataset}_shapes.txt")
+    lst = Path(args.list_file or f"configs/{args.dataset}_shapes.txt")
     lst.write_text("".join(f"{scene_name(args.dataset, c, i)}\t{p}\n" for c, i, p in chosen))
     print(f"[prep] {len(models):,} models in {len({m[0] for m in models})} categories; picked {len(chosen)} -> {lst}")
     if args.dataset == "shapenet" and not args.list_only:

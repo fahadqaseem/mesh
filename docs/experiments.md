@@ -95,6 +95,14 @@ Next:
     two-sided faces, exclusion list.
 - Not available: ShapeNet's official train/val/test split file is not in the Hugging Face repo (55 synset zips,
   README, DATA.md). The exclusion list is the guard against training on evaluation objects.
+- Data job for when access arrives: `slurm/shapenet_prep.sbatch` (CPU) runs three stages:
+  - download (pinned revision 73b692a; the only job that downloads, so it does not source `common.sh`);
+  - screen;
+  - render the pick with the 24-view rig and the 8 held-out views.
+  Compute nodes reach huggingface.co (check job, HTTP 200).
+- Stand-in run 43643815 (screen + render, paths redirected to `outputs/tmp/screen_check`): picked the three boxes,
+  rendered 24 + 8 views with masks and GT, and wrote the exclusion list and the shape list. The renders show the
+  material colours from every ring.
 
 ### 2026-12-10  rigs (step 1 of the plan of 10 Dec: set B at 8 / 12 / 24 / 30 views, and the rig for steps 2 and 3)
 - Command: `slurm/rigs.sbatch`, array 43643556 with one task per shape. Task 0 was rerun as 43643676 after the VGGT
