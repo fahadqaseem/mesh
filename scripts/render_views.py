@@ -4,7 +4,14 @@ This gives us photos where the true shape is known, so the whole pipeline can be
 
 Usage:
     python scripts/render_views.py --mesh data/gt/bunny.stl --out data/scenes/bunny/images_tex --texture procedural
-    (--texture original renders the file's own materials, e.g. ShapeNet; see scripts/prep_dataset.py)
+    (--texture original renders the file's own materials, e.g. ShapeNet; see scripts/prep_dataset.py;
+     --texture patches paints hard-edged colour patches, one flat colour per 3D Voronoi cell;
+     --masks also writes <out>_masks/mask_<i>.png, the alpha of each view: the view is rendered a second time on a
+     black background, alpha = 1 - (white - black) / 255, exact also for anti-aliased silhouette pixels; outside the
+     images folder because the pipeline reads every image in it;
+     --poses-name gt_cam_poses_heldout.npy writes the poses under another name and leaves gt_transform.json alone,
+     for extra views of an existing scene, e.g. --n 4 --elevations 35,5 --azimuth-offset 10)
+On a CPU node: PYOPENGL_PLATFORM=osmesa .envs/render/bin/python scripts/render_views.py ... (slurm/setup_render_env.sbatch)
 Writes, next to the images folder (the scene dir):
     gt_cam_poses.npy   (V, 4, 4) camera-to-world, OpenGL convention, in the normalised frame
     gt_normalized.ply  the GT mesh in that same frame (rotated to Y-up, centred, unit sphere)
@@ -46,12 +53,13 @@ def ring_poses(n: int, radius: float, elevation_deg: float = 20.0, azimuth_offse
     return poses
 
 
-def multi_ring_poses(n_per_ring: int, elevations: list[float], radius: float) -> list[np.ndarray]:
-    """Several rings; each ring is rotated by half a step from the previous one for better coverage."""
+def multi_ring_poses(n_per_ring: int, elevations: list[float], radius: float, offset_deg: float = 0.0) -> list[np.ndarray]:
+    """Several rings; each ring is rotated by half a step from the previous one for better coverage; all rings are
+    rotated by offset_deg more (0 for every rig so far)."""
     step = 2 * np.pi / n_per_ring
     poses = []
     for i, e in enumerate(elevations):
-        poses += ring_poses(n_per_ring, radius, e, azimuth_offset=(i % 2) * step / 2)
+        poses += ring_poses(n_per_ring, radius, e, azimuth_offset=(i % 2) * step / 2 + np.deg2rad(offset_deg))
     return poses
 
 
@@ -79,6 +87,42 @@ def procedural_colours(points: np.ndarray, seed: int = 0, n_waves: int = 6) -> n
             rgb[:, c] += np.sin(2 * np.pi * freq * points @ d + rng.uniform(0, 2 * np.pi))
     rgb = (rgb - rgb.min(0)) / (np.ptp(rgb, axis=0) + 1e-9)
     return (40 + 200 * rgb).astype(np.uint8)       # avoid pure black/white (white is the background)
+
+
+PATCH_PALETTE = np.array([[230, 25, 75], [60, 180, 75], [255, 200, 25], [0, 130, 200], [245, 130, 48],
+                          [145, 30, 180], [70, 200, 220], [240, 50, 230], [130, 90, 40], [0, 128, 128],
+                          [128, 0, 0], [40, 40, 120]], np.uint8)   # distinct, none near white (the background)
+
+
+def patch_seeds(seed: int, n_cells: int) -> np.ndarray:
+    """Voronoi seed points of the patches texture: uniform in the unit ball (the object's frame), deterministic."""
+    rng = np.random.default_rng(1000 + seed)
+    d = rng.normal(size=(n_cells, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    return d * rng.uniform(0, 1, (n_cells, 1)) ** (1 / 3)
+
+
+def patch_cells(points: np.ndarray, seed: int = 0, n_cells: int = 24, chunk: int = 200_000) -> np.ndarray:
+    """Index of the Voronoi cell (nearest seed) of each point (in chunks: little memory for millions of points)."""
+    s = patch_seeds(seed, n_cells)
+    p = np.asarray(points, np.float64)
+    return np.concatenate([((p[i:i + chunk, None, :] - s[None]) ** 2).sum(-1).argmin(1)
+                           for i in range(0, len(p), chunk)]) if len(p) else np.zeros(0, int)
+
+
+def patch_colours(cells: np.ndarray) -> np.ndarray:
+    """Palette colour of each cell index (cells next to each other can share a colour only by chance)."""
+    return PATCH_PALETTE[cells % len(PATCH_PALETTE)]
+
+
+def patched_copy(mesh: trimesh.Trimesh, seed: int, n_cells: int = 24, max_edge: float = 0.008) -> trimesh.Trimesh:
+    """Subdivide finely and give every face the flat colour of the cell of its centroid: hard colour edges (jagged at
+    most by one face, max_edge 0.008 of the unit sphere, about 2 px at 518 px). Used for rendering only."""
+    v, f = trimesh.remesh.subdivide_to_size(mesh.vertices, mesh.faces, max_edge=max_edge, max_iter=20)
+    fine = trimesh.Trimesh(v, f, process=False)
+    col = patch_colours(patch_cells(fine.triangles_center, seed, n_cells))
+    fine.visual.face_colors = np.c_[col, np.full(len(f), 255, np.uint8)]
+    return fine
 
 
 def textured_copy(mesh: trimesh.Trimesh, seed: int, max_edge: float = 0.015) -> trimesh.Trimesh:
@@ -120,10 +164,15 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=8, help="views per ring")
     ap.add_argument("--elevations", default="20,50", help="comma-separated ring elevations in degrees")
     ap.add_argument("--up", choices=["z", "y"], default="z", help="up axis of the input mesh (Thingi10K STL: z)")
-    ap.add_argument("--texture", choices=["none", "procedural", "original"], default="none",
+    ap.add_argument("--texture", choices=["none", "procedural", "original", "patches"], default="none",
                     help="original: render the file's own materials / UV textures (e.g. ShapeNet OBJ + MTL)")
     ap.add_argument("--seed", type=int, default=0, help="procedural texture seed")
     ap.add_argument("--size", type=int, default=518)   # VGGT's native resolution
+    ap.add_argument("--azimuth-offset", type=float, default=0.0, help="degrees added to every ring's azimuths")
+    ap.add_argument("--masks", action="store_true", help="also write <out>_masks/mask_<i>.png (alpha, 0-255)")
+    ap.add_argument("--patch-cells", type=int, default=24, help="Voronoi cells of --texture patches")
+    ap.add_argument("--poses-name", default="gt_cam_poses.npy",
+                    help="file name of the poses in the scene dir; anything else leaves gt_transform.json alone")
     args = ap.parse_args()
 
     import pyrender
@@ -143,7 +192,8 @@ def main() -> None:
             g.apply_transform(m)
             scene.add(pyrender.Mesh.from_trimesh(baked_copy(g), smooth=False))
     else:
-        render_mesh = textured_copy(mesh, args.seed) if args.texture == "procedural" else mesh
+        render_mesh = (textured_copy(mesh, args.seed) if args.texture == "procedural" else
+                       patched_copy(mesh, args.seed, args.patch_cells) if args.texture == "patches" else mesh)
         scene.add(pyrender.Mesh.from_trimesh(render_mesh, smooth=False))
     cam = pyrender.PerspectiveCamera(yfov=np.deg2rad(40))
     renderer = pyrender.OffscreenRenderer(args.size, args.size)
@@ -151,25 +201,41 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     elevations = [float(e) for e in args.elevations.split(",")]
-    poses = multi_ring_poses(args.n, elevations, radius=3.0)
+    poses = multi_ring_poses(args.n, elevations, radius=3.0, offset_deg=args.azimuth_offset)
     for i, pose in enumerate(poses):
         cam_node = scene.add(cam, pose=pose)
         light = scene.add(pyrender.DirectionalLight(intensity=3.0), pose=pose)
         color, _ = renderer.render(scene)
         Image.fromarray(color).save(out / f"view_{i:03d}.png")
+        if args.masks:
+            scene.bg_color = np.array([0.0, 0.0, 0.0, 1.0])
+            black, _ = renderer.render(scene)
+            scene.bg_color = np.array([1.0, 1.0, 1.0, 1.0])
+            alpha = 1.0 - (color.astype(np.float32) - black.astype(np.float32)).mean(-1) / 255.0
+            mask_dir = out.parent / f"{out.name}_masks"
+            mask_dir.mkdir(exist_ok=True)
+            Image.fromarray(np.round(np.clip(alpha, 0, 1) * 255).astype(np.uint8)).save(mask_dir / f"mask_{i:03d}.png")
         scene.remove_node(cam_node)
         scene.remove_node(light)
     renderer.delete()
 
     scene_dir = out.parent
-    np.save(scene_dir / "gt_cam_poses.npy", np.stack(poses))
+    np.save(scene_dir / args.poses_name, np.stack(poses))
+    folder_meta = {"texture": args.texture, "seed": args.seed, "poses": args.poses_name,
+                   "elevations": elevations, "views_per_ring": args.n, "azimuth_offset_deg": args.azimuth_offset}
+    if args.texture == "patches":
+        folder_meta["patch_cells"] = args.patch_cells
+    if args.poses_name != "gt_cam_poses.npy":                     # extra views of an existing scene
+        (out / "render.json").write_text(json.dumps(folder_meta, indent=2))
+        print(f"[render] {len(poses)} views ({args.texture}) -> {out}, poses {scene_dir / args.poses_name}")
+        return
     mesh.export(scene_dir / "gt_normalized.ply")
     # scene-level: geometry + camera rig only (identical for grey and textured renders of the same mesh)
     meta = {**transform, "source_mesh": str(args.mesh), "up": args.up, "elevations": elevations,
             "views_per_ring": args.n, "yfov_deg": 40, "size": args.size}
     (scene_dir / "gt_transform.json").write_text(json.dumps(meta, indent=2))
     # folder-level: what these particular images look like
-    (out / "render.json").write_text(json.dumps({"texture": args.texture, "seed": args.seed}, indent=2))
+    (out / "render.json").write_text(json.dumps(folder_meta, indent=2))
     print(f"[render] {len(poses)} views ({args.texture}) -> {out}")
 
 

@@ -13,7 +13,9 @@ Writes <run>/eval.json:
 - shape: triangle aspect ratio R / (2r) histogram before / after, HD-PEA's G; valence histogram (fixed topology:
   identical, checked); connectivity before / after (checked identical);
 - where vertices move: toward GT creases (GT edges with dihedral > 30 deg) and toward colour change (the analytic
-  procedural texture of scripts/render_views.py, seed 0: the colour each render shows);
+  procedural texture of scripts/render_views.py, seed 0: the colour each render shows); with --texture patches
+  (hard-edged patches, render_views.py --texture patches) instead: do mesh edges move onto the colour boundaries
+  (the Voronoi bisectors on the GT surface where the patch colour changes)?
 - run: train time, peak GPU memory, triangles TS+'s final clean-up would have deleted.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +35,9 @@ from scipy.stats import spearmanr
 from photo2mesh.eval.mesh_stats import (AR_BINS, aspect_ratio, connectivity, flipped_faces, histogram, valence)
 from photo2mesh.eval.protocol import score_mesh, unit_cube_transform
 from photo2mesh.io import load_mesh
+
+sys.path.insert(0, str(Path(__file__).parent))
+from render_views import patch_cells, patch_colours, patch_seeds  # noqa: E402  (pyrender is not imported)
 
 CREASE_DEG = 30.0          # GT edges sharper than this are "sharp geometry changes"
 NEAR_CREASE = 0.02         # vertices this close to a crease (protocol units = 2% of the object) are tested
@@ -100,7 +106,7 @@ def tangent_grad_norm(tex: ProceduralTexture, p: np.ndarray, n: np.ndarray) -> n
     return np.linalg.norm(g_t.reshape(len(p), -1), axis=1)
 
 
-def where_moved(gt: trimesh.Trimesh, v0: np.ndarray, v1: np.ndarray, scale: float) -> dict:
+def where_moved(gt: trimesh.Trimesh, v0: np.ndarray, v1: np.ndarray, scale: float, texture: str = "procedural") -> dict:
     """Do vertices move toward sharp geometry (GT creases) or toward colour change (procedural texture)?"""
     cp0, n0, _ = closest_on_gt(gt, v0)
     d = v1 - v0
@@ -125,6 +131,8 @@ def where_moved(gt: trimesh.Trimesh, v0: np.ndarray, v1: np.ndarray, scale: floa
                     "crease_closer_share": float((d1[sel] < d0[sel]).mean()) if sel.any() else None,
                     "crease_cos_tangent_mean": float(cosc[sel].mean()) if sel.any() else None,
                     "spearman_tangent_vs_crease_proximity": float(spearmanr(np.linalg.norm(dt, axis=1), -d0)[0])})
+    if texture != "procedural":
+        return out
     tex = ProceduralTexture(gt)
     gmag = tangent_grad_norm(tex, cp0, n0)
     h = 0.002 / scale                                                  # direction of increasing colour contrast
@@ -144,6 +152,66 @@ def where_moved(gt: trimesh.Trimesh, v0: np.ndarray, v1: np.ndarray, scale: floa
     return out
 
 
+NEAR_BOUNDARY = 0.005     # edge samples this close to a colour boundary (protocol units) count as on it
+
+
+def patch_boundary(gt: trimesh.Trimesh, seed: int = 0, n_cells: int = 24, n: int = 1_500_000, k: int = 8) -> np.ndarray:
+    """Points on the GT surface where the patch colour changes: n area-weighted surface samples, and every pair of
+    neighbours (k nearest) with different colours cut where the segment between them crosses the bisector plane of
+    the two cells' seeds. (Subdividing CAD meshes to a fixed edge length explodes on their long sliver triangles.)"""
+    p = trimesh.sample.sample_surface(gt, n, seed=seed)[0]
+    cell = patch_cells(p, seed, n_cells)
+    col = patch_colours(cell)
+    _, nb = cKDTree(p).query(p, k=k + 1)
+    i = np.repeat(np.arange(len(p)), k)
+    j = nb[:, 1:].ravel()
+    keep = (i < j) & (col[i] != col[j]).any(1)
+    i, j = i[keep], j[keep]
+    a, b = p[i], p[j]
+    seeds = patch_seeds(seed, n_cells)
+    sa, sb = seeds[cell[i]], seeds[cell[j]]
+    den = 2 * ((b - a) * (sb - sa)).sum(1)
+    t = ((sb ** 2).sum(1) - (sa ** 2).sum(1) - 2 * (a * (sb - sa)).sum(1)) / np.where(np.abs(den) > 1e-12, den, 1e-12)
+    return a + np.clip(t, 0, 1)[:, None] * (b - a)
+
+
+def edge_samples(v: np.ndarray, f: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
+    """Points every `step` along the unique edges of a mesh, and the edge length each point stands for."""
+    e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1), axis=0)
+    a, b = v[e[:, 0]], v[e[:, 1]]
+    ln = np.linalg.norm(b - a, axis=1)
+    n = np.maximum(1, np.ceil(ln / step).astype(int))
+    idx = np.repeat(np.arange(len(e)), n)
+    k = np.arange(len(idx)) - np.repeat(np.cumsum(n) - n, n)
+    t = ((k + 0.5) / n[idx])[:, None]
+    return a[idx] * (1 - t) + b[idx] * t, (ln / n)[idx]
+
+
+def colour_boundary(gt: trimesh.Trimesh, v0: np.ndarray, v1: np.ndarray, f: np.ndarray, scale: float,
+                    n_cells: int = 24) -> dict:
+    """Do mesh edges move onto the colour boundaries of the patches texture? Before (start mesh) and after."""
+    bp = patch_boundary(gt, n_cells=n_cells)
+    tb = cKDTree(bp)
+    out = {"boundary_points": int(len(bp))}
+    for tag, v in (("before", v0), ("after", v1)):
+        es, w = edge_samples(v, f, 0.002 / scale)
+        d_edge, _ = cKDTree(es).query(bp)                       # boundary -> nearest mesh edge
+        d_bnd, _ = tb.query(es)                                 # mesh edge -> nearest boundary
+        out[f"boundary_to_edge_mean_{tag}"] = float(d_edge.mean() * scale * 100)
+        out[f"boundary_to_edge_p50_{tag}"] = float(np.median(d_edge) * scale * 100)
+        out[f"edge_length_on_boundary_{tag}"] = float(w[d_bnd * scale < NEAR_BOUNDARY].sum() / w.sum())
+    d0, _ = tb.query(v0)
+    d1, _ = tb.query(v1)
+    near = d0 * scale < NEAR_CREASE
+    moved = np.linalg.norm(v1 - v0, axis=1) * scale > MOVED
+    sel = near & moved
+    out.update({"boundary_vertices": int(near.sum()),
+                "boundary_vertex_dist_before": float(d0[near].mean() * scale * 100) if near.any() else None,
+                "boundary_vertex_dist_after": float(d1[near].mean() * scale * 100) if near.any() else None,
+                "boundary_closer_share": float((d1[sel] < d0[sel]).mean()) if sel.any() else None})
+    return out
+
+
 def psnr_curve(log: Path) -> dict[int, float]:
     pat = re.compile(r"\[ITER (\d+)\] Evaluating test: L1 (?:tensor\()?[\d.e+-]+.*?PSNR (?:tensor\()?([\d.]+)")
     return {int(m.group(1)): float(m.group(2)) for m in pat.finditer(log.read_text())} if log.exists() else {}
@@ -154,6 +222,9 @@ def main() -> None:
     ap.add_argument("--run", required=True)
     ap.add_argument("--init", required=True)
     ap.add_argument("--scene", required=True)
+    ap.add_argument("--texture", choices=["procedural", "patches"], default="procedural",
+                    help="texture of the photos: picks the colour-change test")
+    ap.add_argument("--patch-cells", type=int, default=24)
     args = ap.parse_args()
     run = Path(args.run)
     a, b = np.load(args.init), np.load(run / "tsplus_mesh.npz")
@@ -200,8 +271,15 @@ def main() -> None:
            "gpu_peak_reserved_gib": tr["gpu_peak_reserved_gib"], "gpu_peak_allocated_gib": tr["gpu_peak_allocated_gib"],
            "gpu_smi_peak_gib": float(mem.max() / 1024), "iterations": tr["iterations"],
            "lr_triangles_points_init": tr["lr_triangles_points_init"], "frozen_vertices_unchanged": tr["frozen_vertices_unchanged"]}
+    out["texture"] = args.texture
+    out["curve"] = tr.get("curve")
+    for k in ("random_background", "vertex_freeze_until", "smooth", "smooth_kappa", "smooth_lambda", "grad_rms_calib",
+              "edge_median", "ls_lambda", "ls_lr"):
+        out[k] = tr.get(k)
     if disp.max() > 0:
-        out["where"] = where_moved(gt, v0, v1, scale)
+        out["where"] = where_moved(gt, v0, v1, scale, args.texture)
+    if args.texture == "patches":
+        out["colour_boundary"] = colour_boundary(gt, v0, v1, f, scale, args.patch_cells)
     (run / "eval.json").write_text(json.dumps(out, indent=2))
     print(f"[tsplus_mesh_eval] {run}: PSNR {out['PSNR']}; Chamfer {s0['CD']:.3f} -> {s1['CD']:.3f}, NC {s0['NC']:.3f} -> "
           f"{s1['NC']:.3f}, F1@0.01 {s0['F1@0.01']:.3f} -> {s1['F1@0.01']:.3f}; disp mean {out['disp_mean']:.3f} p95 "

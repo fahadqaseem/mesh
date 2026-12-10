@@ -20,6 +20,31 @@ its train.py and changes, in memory, before train.training() runs:
 Then train.lpips_fn is set (training_report reads it as a module global, train.py:349) and train.training() runs.
 At the end it checks that V and T are unchanged and the face array is identical, saves <model>/tsplus_mesh.npz
 (vertices, faces, RGB from the SH DC term, opacity) and <model>/tsplus_run.json; exit code 3 if the topology changed.
+
+Variants of the 10 Dec plan (step 2), all in memory as well:
+- --random_background (TS+'s own switch, train.py:126): a random background colour every iteration. The ground truth
+  is composited with the same colour, I_bg = I_white - (1 - alpha)(1 - bg), alpha from <scene>/masks/<image>.png
+  (scripts/render_views.py --masks, copied by scripts/tsplus_prep.py), by a wrapper of train.render; with the white
+  background (held-out evaluation, training_report) the image is the original. Near-white triangles over the
+  background then cost something.
+- --vertex_freeze_until N: vertex learning rate 0 before iteration N (TS+ itself: 0 before 1000), so the colours
+  settle first; a lower rate is TS+'s own --lr_triangles_points_init.
+- --smooth, starting when the vertices start moving (max(1000, N)):
+    disp_lap     (a) penalty (lambda/2) |U (V - V0)|^2 on the displacement, U = I - D^-1 A the umbrella operator of the
+                 start mesh's edge graph: coherent motion is free, neighbours moving apart costs;
+    normal_only  (b) every optimizer step of a vertex is projected on its start normal (principal axis of the
+                 area-weighted normal tensor of its faces; MeshFlow meshes are not consistently wound), no sliding;
+    umbrella     (c) the classic penalty (lambda/2) |U V|^2 on the positions: also shrinks and rounds the shape;
+    largesteps   (d) Large Steps (Nicolet et al. 2021, package largesteps): u = (I + ls_lambda L) V with L the
+                 combinatorial Laplacian (largesteps.geometry.compute_matrix), u optimised by largesteps' AdamUniform
+                 at --ls_lr with TS+'s vertex decay shape (x 1/100 over 30k), V = M^-1 u by its Cholesky solver;
+                 TS+'s Adam no longer moves the vertices.
+  (a) and (c) are added to the vertex gradient by a hook, with lambda = g_rms / (kappa e): g_rms the RMS photometric
+  vertex gradient over the 500 iterations before the vertices start moving, e the start mesh's median edge length,
+  kappa = --smooth_kappa. So one vertex kappa e / 1.17 off its neighbours' mean (displacement for (a), position for
+  (c)) is pulled back as hard as the typical photometric push.
+- every --curve_every iterations: PSNR and L1 of the held-out (test) views and the training views (white
+  background), mean vertex displacement and faces flipped against the start, into tsplus_run.json "curve".
 """
 from __future__ import annotations
 
@@ -61,12 +86,88 @@ def main() -> None:
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--init_mesh", required=True, help=".npz from scripts/tsplus_prep.py")
     parser.add_argument("--normals_dir", default=None, help="default: <source_path>/normals")
+    parser.add_argument("--masks_dir", default=None, help="default: <source_path>/masks (alpha of the training views)")
+    parser.add_argument("--vertex_freeze_until", type=int, default=0, help="vertex lr 0 before this iteration")
+    parser.add_argument("--smooth", choices=["none", "disp_lap", "normal_only", "umbrella", "largesteps"], default="none")
+    parser.add_argument("--smooth_kappa", type=float, default=0.05, help="(a)/(c) strength, see the docstring")
+    parser.add_argument("--ls_lambda", type=float, default=19.0, help="Large Steps lambda in I + lambda L")
+    parser.add_argument("--ls_lr", type=float, default=3e-2, help="Large Steps (AdamUniform) initial learning rate")
+    parser.add_argument("--curve_every", type=int, default=500)
     parser.set_defaults(densify_until_iter=0, start_pruning=1_000_000)
     args = parser.parse_args(sys.argv[1:])
     if args.densify_until_iter > 0 or args.start_pruning < args.iterations:
         sys.exit("Route A keeps the topology: --densify_until_iter must be 0 and --start_pruning >= --iterations")
+    move_from = max(1000, args.vertex_freeze_until)                   # first iteration the vertices may move
+    from utils.general_utils import get_expon_lr_func
 
     init = np.load(args.init_mesh)
+
+    def edge_graph(f: torch.Tensor, n_v: int):
+        """Unique undirected edges (E, 2) and the umbrella operator U = I - D^-1 A (sparse) of the edge graph."""
+        e = torch.cat([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]).long()
+        e = torch.unique(torch.sort(e, dim=1).values, dim=0)
+        ij = torch.cat([e, e.flip(1)]).T
+        deg = torch.zeros(n_v, device=f.device).index_add_(0, ij[0], torch.ones(ij.shape[1], device=f.device))
+        idx = torch.cat([ij, torch.arange(n_v, device=f.device).repeat(2, 1)], 1)
+        val = torch.cat([-1.0 / deg[ij[0]], torch.ones(n_v, device=f.device)])
+        U = torch.sparse_coo_tensor(idx, val, (n_v, n_v)).coalesce()
+        return e, U, U.t().coalesce()
+
+    def face_normals(v: torch.Tensor, f: torch.Tensor) -> torch.Tensor:
+        """Unnormalised face normals (cross product: twice the area times the unit normal)."""
+        f = f.long()
+        return torch.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]], dim=1)
+
+    def start_normals(v: torch.Tensor, f: torch.Tensor) -> torch.Tensor:
+        """Per-vertex principal axis of sum_f |c_f|^-1 c_f c_f^T over its faces (sign-free, needs no consistent
+        winding)."""
+        c = face_normals(v, f)
+        w = c.norm(dim=1, keepdim=True).clamp_min(1e-20)
+        t = (c[:, :, None] * c[:, None, :] / w[:, :, None]).reshape(-1, 9)
+        T = torch.zeros(v.shape[0], 9, device=v.device)
+        for k in range(3):
+            T.index_add_(0, f[:, k].long(), t)
+        return torch.linalg.eigh(T.reshape(-1, 3, 3).double())[1][:, :, 2].float()
+
+    def setup_vertex_terms(model) -> None:
+        """Smoothing set-up on the start mesh and the vertex gradient hook (statistics, (a), (c))."""
+        v0, f = STATE["vertices0"], STATE["faces0"]
+        e, U, Ut = edge_graph(f, v0.shape[0])
+        STATE.update(U=U, Ut=Ut, edge_median=float((v0[e[:, 0]] - v0[e[:, 1]]).norm(dim=1).median()),
+                     fn0=face_normals(v0, f), g2=[], g2_window=[], smooth_lambda=None, grad_rms_calib=None)
+        if args.smooth == "normal_only":
+            STATE["n0"] = start_normals(v0, f)
+        if args.smooth == "largesteps":
+            from largesteps.geometry import compute_matrix
+            from largesteps.optimize import AdamUniform
+            from largesteps.parameterize import from_differential, to_differential
+            M = compute_matrix(v0, f.long(), lambda_=args.ls_lambda)
+            u = nn.Parameter(to_differential(M, v0).detach().clone())
+            back = float((from_differential(M, u.detach()) - v0).abs().max())
+            STATE.update(ls_M=M, ls_u=u, ls_opt=AdamUniform([u], lr=args.ls_lr), ls_solve=from_differential,
+                         ls_roundtrip_max_err=back,
+                         ls_sched=get_expon_lr_func(lr_init=args.ls_lr, lr_final=args.ls_lr / 100,
+                                                    lr_delay_mult=0.01, max_steps=30_000))
+            print(f"[tsplus_from_mesh] Large Steps: lambda {args.ls_lambda}, lr {args.ls_lr}, M {tuple(M.shape)} "
+                  f"nnz {M._nnz():,}; round trip max error {back:.2e}")
+
+        def hook(g):
+            it = STATE["iteration"]
+            g2 = float(g.square().mean())
+            STATE["g2_window"].append(g2)
+            if move_from - 500 <= it < move_from:
+                STATE["g2"].append(g2)
+            if args.smooth in ("disp_lap", "umbrella") and it >= move_from:
+                if STATE["smooth_lambda"] is None:
+                    STATE["grad_rms_calib"] = float(np.sqrt(np.mean(STATE["g2"])))
+                    STATE["smooth_lambda"] = STATE["grad_rms_calib"] / (args.smooth_kappa * STATE["edge_median"])
+                    print(f"[tsplus_from_mesh] {args.smooth}: g_rms {STATE['grad_rms_calib']:.3e} over "
+                          f"{len(STATE['g2'])} iterations, edge {STATE['edge_median']:.4g}, kappa {args.smooth_kappa}"
+                          f" -> lambda {STATE['smooth_lambda']:.4g}")
+                d = model.vertices.detach() - (v0 if args.smooth == "disp_lap" else 0)
+                return g + STATE["smooth_lambda"] * torch.sparse.mm(STATE["Ut"], torch.sparse.mm(STATE["U"], d))
+            return None
+        model.vertices.register_hook(hook)
 
     def mesh_init(self, pcd, opacity, set_sigma):                       # replaces create_from_pcd
         v = torch.tensor(init["vertices"], dtype=torch.float32, device="cuda")
@@ -84,8 +185,10 @@ def main() -> None:
         self._features_rest = nn.Parameter(features[:, :, 1:].transpose(1, 2).contiguous().requires_grad_(True))
         self.image_size = torch.zeros((n_t,), dtype=torch.float, device="cuda")
         self.importance_score = torch.zeros((n_t,), dtype=torch.float, device="cuda")
-        STATE.update(model=self, V0=n_v, T0=n_t, faces0=f.clone(), vertices0=v.detach().clone())
-        print(f"[tsplus_from_mesh] start mesh: {n_v:,} vertices, {n_t:,} triangles (Delaunay init replaced)")
+        STATE.update(model=self, V0=n_v, T0=n_t, faces0=f.clone(), vertices0=v.detach().clone(), iteration=0)
+        setup_vertex_terms(self)
+        print(f"[tsplus_from_mesh] start mesh: {n_v:,} vertices, {n_t:,} triangles (Delaunay init replaced); "
+              f"median edge {STATE['edge_median']:.4g}")
 
     def guard_prune_triangles(self, mask):                             # replaces prune_triangles: count, keep all
         STATE["prune_triangles_calls"].append(int((~mask).sum()))
@@ -97,6 +200,50 @@ def main() -> None:
     TriangleModel.create_from_pcd = mesh_init
     TriangleModel.prune_triangles = guard_prune_triangles
     TriangleModel._prune_vertices = guard_prune_vertices
+
+    update_lr = TriangleModel.update_learning_rate
+
+    def update_lr_freeze(self, iteration):                           # called first in every iteration (train.py:108)
+        STATE["iteration"] = iteration
+        lr = update_lr(self, iteration)
+        if iteration < args.vertex_freeze_until:
+            for g in self.optimizer.param_groups:
+                if g["name"] == "vertices":
+                    g["lr"] = lr = 0.0
+        return lr
+
+    TriangleModel.update_learning_rate = update_lr_freeze
+    setup = TriangleModel.training_setup
+
+    def setup_with_step(self, *a, **k):                               # wraps the optimizer's step for (b) and (d)
+        setup(self, *a, **k)
+        step = self.optimizer.step
+
+        def vertex_step(*sa, **sk):
+            v = self.vertices
+            if args.smooth == "largesteps":
+                g, v.grad = v.grad, None                              # TS+'s Adam skips the vertices
+                out = step(*sa, **sk)
+                if g is not None and STATE["iteration"] >= move_from:
+                    with torch.no_grad():
+                        u, M, solve = STATE["ls_u"], STATE["ls_M"], STATE["ls_solve"]
+                        u.grad = solve(M, g.contiguous())             # dL/du = M^-T dL/dV, M symmetric
+                        for grp in STATE["ls_opt"].param_groups:
+                            grp["lr"] = STATE["ls_sched"](STATE["iteration"])
+                        STATE["ls_opt"].step()
+                        v.data.copy_(solve(M, u.detach()))
+                return out
+            if args.smooth == "normal_only":
+                before = v.detach().clone()
+                out = step(*sa, **sk)
+                with torch.no_grad():
+                    n = STATE["n0"]
+                    v.data.copy_(before + ((v.data - before) * n).sum(1, keepdim=True) * n)
+                return out
+            return step(*sa, **sk)
+        self.optimizer.step = vertex_step
+
+    TriangleModel.training_setup = setup_with_step
 
     blender = dataset_readers.sceneLoadTypeCallbacks["Blender"]
 
@@ -110,6 +257,61 @@ def main() -> None:
         return info._replace(train_cameras=[attach(c) for c in info.train_cameras])
 
     dataset_readers.sceneLoadTypeCallbacks["Blender"] = blender_with_normals
+
+    masks_dir = Path(args.masks_dir) if args.masks_dir else Path(args.source_path) / "masks"
+    base_render = train.render
+
+    def render_composited(cam, pc, pipe, bg, *a, **k):              # GT composited on the background in use
+        if not hasattr(cam, "_white"):
+            cam._white = cam.original_image
+            mp = masks_dir / f"{cam.image_name}.png"
+            cam._alpha = (torch.tensor(np.array(Image.open(mp).convert("L")), dtype=torch.float32,
+                                       device=cam._white.device)[None] / 255.0) if mp.exists() else None
+        if cam._alpha is None or bool((bg == 1).all()):
+            cam.original_image = cam._white
+        else:
+            cam.original_image = cam._white - (1 - cam._alpha) * (1 - bg.to(cam._white.device)[:, None, None])
+        return base_render(cam, pc, pipe, bg, *a, **k)
+
+    train.render = render_composited                                  # looked up at call time in train.training
+    base_report = train.training_report
+    STATE["curve"] = []
+
+    @torch.no_grad()
+    def curve_point(iteration, scene, render_fn, render_args):
+        pipe, bg = render_args
+        row = {"iteration": iteration - 1 if iteration == 1 else iteration}   # at iteration 1: the start state
+        for name, cams in (("test", scene.getTestCameras()), ("train", scene.getTrainCameras())):
+            ps, l1 = [], []
+            for cam in cams:
+                img = torch.clamp(render_fn(cam, scene.triangles, pipe, bg)["render"], 0.0, 1.0)
+                gt = torch.clamp(cam.original_image.to("cuda"), 0.0, 1.0)
+                ps.append(float(-10 * torch.log10(((img - gt) ** 2).mean())))   # whole image, as TS+'s metrics.py
+                l1.append(float((img - gt).abs().mean()))
+            row[f"{name}_psnr"], row[f"{name}_l1"] = float(np.mean(ps)), float(np.mean(l1))
+        v = scene.triangles.vertices.detach()
+        fn = face_normals(v, STATE["faces0"])
+        ok = (fn.norm(dim=1) > 0) & (STATE["fn0"].norm(dim=1) > 0)
+        row["disp_mean"] = float((v - STATE["vertices0"]).norm(dim=1).mean())
+        row["flipped_frac"] = float(((fn * STATE["fn0"]).sum(1) < 0)[ok].float().mean())
+        w = STATE["g2_window"]
+        row["grad_rms"] = float(np.sqrt(np.mean(w))) if w else None
+        STATE["g2_window"] = []
+        STATE["curve"].append(row)
+
+    def report_with_curve(tb_writer, iteration, pixel_loss, loss, loss_fn, elapsed, testing_iterations, scene,
+                          render_fn, render_args):
+        base_report(tb_writer, iteration, pixel_loss, loss, loss_fn, elapsed, testing_iterations, scene,
+                    render_fn, render_args)
+        if iteration == 1 or iteration % args.curve_every == 0:
+            curve_point(iteration, scene, render_fn, render_args)
+
+    train.training_report = report_with_curve
+    if args.random_background:
+        missing = [p for p in json.loads((Path(args.source_path) / "transforms_train.json").read_text())["frames"]
+                   if not (masks_dir / f"{Path(p['file_path']).name}.png").exists()]
+        if missing:
+            sys.exit(f"--random_background needs the alpha of every training view: {len(missing)} missing in {masks_dir}")
 
     print("Optimizing " + args.model_path)
     train.lpips_fn = lpips.LPIPS(net="vgg").to(device="cuda")
@@ -147,6 +349,12 @@ def main() -> None:
            "periodic_prune_would_delete_max": max(pt[:-1]) if len(pt) > 1 else 0,
            "prune_vertices_calls": len(pv), "prune_vertices_would_delete_max": max(pv) if pv else 0,
            "final_opacity_min": float(m.get_vertex_weight.min()), "final_opacity_mean": float(m.get_vertex_weight.mean()),
+           "random_background": bool(ops.random_background), "vertex_freeze_until": args.vertex_freeze_until,
+           "vertices_move_from": move_from, "smooth": args.smooth, "smooth_kappa": args.smooth_kappa,
+           "smooth_lambda": STATE["smooth_lambda"], "grad_rms_calib": STATE["grad_rms_calib"],
+           "edge_median": STATE["edge_median"], "ls_lambda": args.ls_lambda if args.smooth == "largesteps" else None,
+           "ls_lr": args.ls_lr if args.smooth == "largesteps" else None,
+           "ls_roundtrip_max_err": STATE.get("ls_roundtrip_max_err"), "curve": STATE["curve"],
            "train_s": train_s, "gpu_peak_allocated_gib": torch.cuda.max_memory_allocated() / 2 ** 30,
            "gpu_peak_reserved_gib": torch.cuda.max_memory_reserved() / 2 ** 30,
            "gpu": torch.cuda.get_device_name(0), "torch": torch.__version__}
