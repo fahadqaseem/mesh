@@ -1,14 +1,16 @@
 #!/bin/bash
 # Step 3 of the 10 Dec plan, GPU part, once slurm/shapenet_prep.sbatch has rendered the picked ShapeNet objects:
-# the pipeline on the 24-view rig (slurm/rigs.sbatch, one array task per scene), then Route A with E1, E1bg and the
-# best variant of step 2 (slurm/routeA2_submit.sh: prep -> runs -> report), in its own output folder and report
+# the pipeline on the 24-view rig (slurm/rigs.sbatch, one array task per scene), then Route A with E1, E1bg, the
+# best variant of step 2 and a5 (EXTRA) (slurm/routeA2_submit.sh: prep -> runs -> report), in its own output folder and report
 # (docs/results/<date>_routeA_shapenet.md; its before/after figure shows step 2's best variant, `--best`).
 # E1bg is the frozen run with the same random background as the best variant (its fair baseline; E1's white
 # background hides leftover triangles, step 2).
 # Usage: bash slurm/step3_submit.sh          DRY=1 prints what would be submitted
 #   optional: LIST (configs/shapenet_shapes.txt, scene names in the first column), BEST (default: "best" in
 #   outputs/routeA2_summary.json), OUTROOT (outputs/routeA_shapenet), DATE (today), PAR (runs at once, 8),
-#   GPU_PARTITIONS (galhp,gmsap)
+#   GPU_PARTITIONS (galhp,gmsap), EXTRA (a5: also step 2's runner-up by the rule, the weak Laplacian of the
+#   displacement, ahead of the best (c5) on the object in 6 of 6 runs and behind it only on leftover triangles; the
+#   figure still shows BEST; EXTRA= skips it)
 set -euo pipefail
 cd ~/mesh
 LIST=${LIST:-configs/shapenet_shapes.txt}
@@ -33,7 +35,8 @@ if [ -n "${DRY:-}" ]; then
 else
   PIPE=$(sbatch --parsable $G --array=0-$(( ${#SC[@]} - 1 )) --export=ALL slurm/rigs.sbatch)
 fi
-export RIG=v24 TOKENS="${SC[*]}" VARIANTS="E1 E1bg $BEST" OUTROOT=${OUTROOT:-outputs/routeA_shapenet} AFTER=$PIPE \
+V="E1 E1bg $BEST"; for x in ${EXTRA-a5}; do [[ " $V " == *" $x "* ]] || V="$V $x"; done
+export RIG=v24 TOKENS="${SC[*]}" VARIANTS="$V" OUTROOT=${OUTROOT:-outputs/routeA_shapenet} AFTER=$PIPE \
        REPORT_ARGS="--name routeA_shapenet --date $DATE --best $BEST" \
        REPORT_TITLE="Route A on ShapeNet: vertices frozen vs the best variant of step 2"
 if [ -n "${DRY:-}" ]; then

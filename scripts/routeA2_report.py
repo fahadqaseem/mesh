@@ -249,9 +249,13 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
               "On boundary = share of the mesh's edge length within 0.5% of a boundary (the area of that band: about "
               "5%). Closer = share of the vertices near a boundary (< 2%) that slid along the surface (> 0.1%) and ended "
               "nearer to it: chance is below 0.5, because random moves away from a curve lengthen the distance more "
-              "often than they shorten it. The patch effect is patch minus control.", "",
+              "often than they shorten it. After, unflipped edges = the on-boundary share over the edges that no "
+              "flipped face touches, so edge length piled onto a boundary by folding does not count. Edge length / "
+              "start = total edge length after over before (folds add length). The patch effect is patch minus "
+              "control.", "",
               "| variant | start | photos | PSNR | Chamfer after / before | flipped % | on boundary before | after | "
-              "closer | vertices near a boundary that slid |", "|---|---|---|" + "---|" * 7]
+              "after, unflipped edges | edge length / start | closer | vertices near a boundary that slid |",
+              "|---|---|---|" + "---|" * 9]
         effects = {}
         for t in patch:
             base = t.rstrip("p")
@@ -262,38 +266,52 @@ def tables(R: dict, tokens: list[str], variants: list[str]) -> list[str]:
                         if not r:
                             continue
                         cb = r.get("cb_in") or {}
+                        grow = (cb["edge_length_after"] / cb["edge_length_before"]
+                                if cb.get("edge_length_after") and cb.get("edge_length_before") else None)
                         L.append(f"| {VARIANTS[v][0]} | {inp} | {label} | {f2(r['PSNR'])} | {r['CD_ratio']:.3f} | "
                                  f"{100 * r['flipped']:.1f} | {f2(cb.get('edge_length_on_boundary_before'), 3)} | "
-                                 f"{f2(cb.get('edge_length_on_boundary_after'), 3)} | {f2(cb.get('closer_share'), 2)} | "
+                                 f"{f2(cb.get('edge_length_on_boundary_after'), 3)} | "
+                                 f"{f2(cb.get('edge_length_on_boundary_after_unflipped'), 3)} | {f2(grow, 2)} | "
+                                 f"{f2(cb.get('closer_share'), 2)} | "
                                  f"{cb.get('near_slid_vertices', '-')} of {cb.get('near_vertices', '-')} |")
                     a, c = (R.get((t, inp, v)) or {}).get("cb_in"), (R.get((base, inp, v)) or {}).get("cb_in")
                     if a and c and a.get("closer_share") is not None and c.get("closer_share") is not None:
                         d_on = ((a["edge_length_on_boundary_after"] - a["edge_length_on_boundary_before"])
                                 - (c["edge_length_on_boundary_after"] - c["edge_length_on_boundary_before"]))
-                        effects.setdefault(v, []).append((inp, d_on, a["closer_share"] - c["closer_share"]))
+                        au, cu = a.get("edge_length_on_boundary_after_unflipped"), c.get("edge_length_on_boundary_after_unflipped")
+                        d_un = ((au - a["edge_length_on_boundary_before"]) - (cu - c["edge_length_on_boundary_before"])
+                                if au is not None and cu is not None else None)
+                        effects.setdefault(v, []).append((inp, d_on, d_un, a["closer_share"] - c["closer_share"]))
         if effects:
-            L += ["", "Patch effect (patch minus control) per variant: change of the on-boundary share, and of the closer "
-                  "share; positive = edges and vertices moved onto the colour boundaries more than without colour edges.",
-                  "", "| variant | start | on-boundary change, patch minus control | closer, patch minus control |",
-                  "|---|---|---|---|"]
+            L += ["", "Patch effect (patch minus control) per variant: change of the on-boundary share (all edges, and "
+                  "only the edges no flipped face touches), and of the closer share; positive = edges and vertices moved "
+                  "onto the colour boundaries more than without colour edges.",
+                  "", "| variant | start | on-boundary change, patch minus control | same, unflipped edges only | "
+                  "closer, patch minus control |", "|---|---|---|---|---|"]
             for v, rows in effects.items():
-                for inp, d_on, d_cl in rows:
-                    L.append(f"| {VARIANTS[v][0]} | {inp} | {d_on:+.3f} | {d_cl:+.2f} |")
+                for inp, d_on, d_un, d_cl in rows:
+                    L.append(f"| {VARIANTS[v][0]} | {inp} | {d_on:+.3f} | {'-' if d_un is None else f'{d_un:+.3f}'} | "
+                             f"{d_cl:+.2f} |")
     L += ["", "### Chamfer during training: start, lowest, and at the end (mean over the procedural runs)", "",
           "From the vertices saved every 500 iterations (protocol v1, as before / after). The lowest point is what a "
-          "stop at the right iteration would give; it needs a stopping rule that does not see the GT.", "",
-          "| variant | at start | lowest | iteration of lowest (median) | F1@0.01 there | end (30k) | held-out PSNR there |",
-          "|---|---|---|---|---|---|---|"]
+          "stop at the right iteration would give; it needs a stopping rule that does not see the GT. Never below the "
+          "start = runs whose Chamfer never went below the start mesh's (their lowest is the start); the iteration of the "
+          "lowest is the median over the other runs.", "",
+          "| variant | at start | lowest | never below the start | iteration of lowest (median) | F1@0.01 there | "
+          "end (30k) | held-out PSNR there |",
+          "|---|---|---|---|---|---|---|---|"]
     for v in variants:
         rows = [R[(t, i, v)] for t in proc for i in STARTS if (t, i, v) in R and R[(t, i, v)]["geo_curve"]]
         if not rows:
             continue
-        lows = [min(r["geo_curve"], key=lambda g: g["CD"]) for r in rows]
+        lows = [min(r["geo_curve"], key=lambda g: g["CD"]) for r in rows]     # first minimum: the start if never below
         at = [next((c["test_psnr"] for c in r["curve"] if c["iteration"] == lo["iteration"]), None)
               for r, lo in zip(rows, lows)]
         at = [x for x in at if x is not None]
+        below = [lo["iteration"] for lo in lows if lo["iteration"] > 0]
         L.append(f"| {VARIANTS[v][0]} | {np.mean([r['geo_curve'][0]['CD'] for r in rows]):.3f} | "
-                 f"{np.mean([lo['CD'] for lo in lows]):.3f} | {int(np.median([lo['iteration'] for lo in lows]))} | "
+                 f"{np.mean([lo['CD'] for lo in lows]):.3f} | {len(rows) - len(below)} of {len(rows)} | "
+                 f"{int(np.median(below)) if below else '-'} | "
                  f"{np.mean([lo['F1@0.01'] for lo in lows]):.3f} | {np.mean([r['geo_curve'][-1]['CD'] for r in rows]):.3f} | "
                  f"{f2(float(np.mean(at)) if at else None)} |")
     L += ["", "### Held-out PSNR: peak during training and at the end (mean over the procedural runs)", "",

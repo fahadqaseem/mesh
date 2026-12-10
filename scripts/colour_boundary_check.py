@@ -24,22 +24,48 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tsplus_mesh_eval import MOVED, NEAR_BOUNDARY, NEAR_CREASE, closest_on_gt, edge_samples, patch_boundary  # noqa: E402
 
+from photo2mesh.eval.mesh_stats import flipped_faces  # noqa: E402
 from photo2mesh.eval.protocol import unit_cube_transform  # noqa: E402
 from photo2mesh.io import load_mesh  # noqa: E402
 
 
+def edges_of_flipped(f: np.ndarray, e: np.ndarray, flip: np.ndarray) -> np.ndarray:
+    """For each unique edge (rows of e: sorted vertex pairs in lexicographic order, as edge_samples returns them):
+    does a flipped face (flip: bool per face) touch it?"""
+    fe = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)   # row j: an edge of face j % F
+    nv = int(max(f.max(), e.max())) + 1
+    key_e, key_f = e[:, 0].astype(np.int64) * nv + e[:, 1], fe[:, 0].astype(np.int64) * nv + fe[:, 1]
+    pos = np.searchsorted(key_e, key_f)                                 # key_e ascends: e is in lexicographic order
+    assert np.array_equal(key_e[pos], key_f), "a face edge is missing from e"
+    out = np.zeros(len(e), bool)
+    np.logical_or.at(out, pos, np.tile(flip, 3))
+    return out
+
+
 def in_surface(gt, bp_tree: cKDTree, v0: np.ndarray, v1: np.ndarray, f: np.ndarray, scale: float) -> dict:
-    """Boundary measures on the GT-projected mesh, before (v0) and after (v1); distances in % of the object size."""
+    """Boundary measures on the GT-projected mesh, before (v0) and after (v1); distances in % of the object size.
+
+    After training, the on-boundary share is also given over the edges no flipped face touches (folds piled up on a
+    boundary count there only through flipped faces), with the total edge length before and after.
+    """
     out = {}
     p0, _, _ = closest_on_gt(gt, v0)
     p1, _, _ = closest_on_gt(gt, v1)
+    flip = flipped_faces(v0, v1, f)
     for tag, v in (("before", v0), ("after", v1)):
-        es, w = edge_samples(v, f, 0.002 / scale)
+        es, w, e, idx = edge_samples(v, f, 0.002 / scale, return_edges=True)
         ps, _, _ = closest_on_gt(gt, es)
         d_bnd, _ = bp_tree.query(ps)                                   # projected edge sample -> nearest boundary
         d_edge, _ = cKDTree(ps).query(bp_tree.data)                    # boundary -> nearest projected edge sample
+        on = d_bnd * scale < NEAR_BOUNDARY
         out[f"boundary_to_edge_mean_{tag}"] = float(d_edge.mean() * scale * 100)
-        out[f"edge_length_on_boundary_{tag}"] = float(w[d_bnd * scale < NEAR_BOUNDARY].sum() / w.sum())
+        out[f"edge_length_on_boundary_{tag}"] = float(w[on].sum() / w.sum())
+        out[f"edge_length_{tag}"] = float(w.sum() * scale)              # protocol units (object size 1)
+        if tag == "after":
+            fl = edges_of_flipped(f, e, flip)[idx]                      # sample lies on an edge of a flipped face
+            out["edge_length_share_flipped_after"] = float(w[fl].sum() / w.sum())
+            out["edge_length_on_boundary_after_unflipped"] = float(w[on & ~fl].sum() / w[~fl].sum()) if (~fl).any() else None
+            out["on_boundary_length_share_flipped_after"] = float(w[on & fl].sum() / w[on].sum()) if on.any() else None
     d0, _ = bp_tree.query(p0)
     d1, _ = bp_tree.query(p1)
     near = d0 * scale < NEAR_CREASE
@@ -74,11 +100,13 @@ def main() -> None:
         res = {"texture": ev.get("texture"), "init": str(init),
                **in_surface(gt, tree, a["vertices"].astype(np.float64), b["vertices"].astype(np.float64), f, scale)}
         (r / "colour_boundary.json").write_text(json.dumps(res, indent=2))
-        c = res["closer_share"]
+        c, u = res["closer_share"], res["edge_length_on_boundary_after_unflipped"]
         print(f"[colour_boundary_check] {r} ({res['texture']}): boundary -> edge {res['boundary_to_edge_mean_before']:.3f} -> "
               f"{res['boundary_to_edge_mean_after']:.3f}; on boundary {res['edge_length_on_boundary_before']:.3f} -> "
-              f"{res['edge_length_on_boundary_after']:.3f}; closer {'-' if c is None else f'{c:.2f}'} "
-              f"({res['near_slid_vertices']} of {res['near_vertices']} near-boundary vertices slid)", flush=True)
+              f"{res['edge_length_on_boundary_after']:.3f} (unflipped edges only {'-' if u is None else f'{u:.3f}'}; "
+              f"edge length x{res['edge_length_after'] / res['edge_length_before']:.2f}); closer "
+              f"{'-' if c is None else f'{c:.2f}'} ({res['near_slid_vertices']} of {res['near_vertices']} near-boundary "
+              "vertices slid)", flush=True)
 
 
 if __name__ == "__main__":

@@ -175,8 +175,11 @@ def patch_boundary(gt: trimesh.Trimesh, seed: int = 0, n_cells: int = 24, n: int
     return a + np.clip(t, 0, 1)[:, None] * (b - a)
 
 
-def edge_samples(v: np.ndarray, f: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
-    """Points every `step` along the unique edges of a mesh, and the edge length each point stands for."""
+def edge_samples(v: np.ndarray, f: np.ndarray, step: float, return_edges: bool = False) -> tuple[np.ndarray, ...]:
+    """Points every `step` along the unique edges of a mesh, and the edge length each point stands for.
+
+    With return_edges, also the unique edges (E, 2; sorted vertex pairs in lexicographic order) and each point's edge.
+    """
     e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1), axis=0)
     a, b = v[e[:, 0]], v[e[:, 1]]
     ln = np.linalg.norm(b - a, axis=1)
@@ -184,7 +187,8 @@ def edge_samples(v: np.ndarray, f: np.ndarray, step: float) -> tuple[np.ndarray,
     idx = np.repeat(np.arange(len(e)), n)
     k = np.arange(len(idx)) - np.repeat(np.cumsum(n) - n, n)
     t = ((k + 0.5) / n[idx])[:, None]
-    return a[idx] * (1 - t) + b[idx] * t, (ln / n)[idx]
+    pts, w = a[idx] * (1 - t) + b[idx] * t, (ln / n)[idx]
+    return (pts, w, e, idx) if return_edges else (pts, w)
 
 
 def colour_boundary(gt: trimesh.Trimesh, v0: np.ndarray, v1: np.ndarray, f: np.ndarray, scale: float,
