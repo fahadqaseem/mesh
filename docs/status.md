@@ -45,7 +45,10 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
 
 ## Next 3 steps
 
-1. **Step 1:** 8 / 12 / 24 / 30-view table (`docs/results/2026-12-10_rigs.md`), pick the rig.
+1. **Step 1:** 8 / 12 / 24 / 30-view table (`docs/results/2026-12-10_rigs.md`), pick the rig. Rule fixed before the
+   table: 24 or 30 views (Prof. Zhong asked for 20 to 30); 30 only if it beats 24 on mean point Chamfer and mean
+   F1@0.01 and on Chamfer for at least 7 of the 12 shapes, otherwise 24 (cheaper). If 24 and 30 are both worse than 12
+   views on the points, still take 24 or 30 by that rule (Route A needs the photos) and flag it for Fahad.
 2. **Step 2:** Route A variants on that rig (88 runs, about 4 min each), report with the held-out PSNR curves and the
    before/after figure of the best variant (rule fixed before the runs: flipped < 5%, Chamfer not worse than the
    start by more than 5%, then the best held-out PSNR).
