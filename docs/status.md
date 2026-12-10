@@ -1,6 +1,6 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10, 15:19. Next meeting: Fri 11 Dec, 1 pm.
+Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10, 15:42. Next meeting: Fri 11 Dec, 1 pm.
 
 ## Now (10 Dec, afternoon): plan of 10 Dec (`docs/decisions.md`)
 
@@ -39,7 +39,8 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
     2.3 GB, pinned), screens them, and renders the 5 picks with the 24-view rig and the held-out views.
   - Then `bash slurm/step3_submit.sh` (GPU): the pipeline, then Route A with E1, E1bg, c5 and a5, with its own report.
     The 40 Route A runs go through a queue, 4 per GPU (as step 2's last runs did); `DRY=1` prints every job first.
-  - A GPU test of the step 3 path on a stand-in scene (43643845) is waiting for a GPU.
+  - The step 3 path passed a GPU test on a stand-in scene (43643845, L40S, 2,000 iterations): pipeline, Route A
+    prep, 4 runs, report. The report's figure for a variant it did not pick itself also works (check 43645294).
 - **Git:** everything is pushed (over SSH; HTTPS push waits on VS Code's credential helper).
 
 ## What works
