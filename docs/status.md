@@ -1,6 +1,6 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10, 11:45. Next meeting: Fri 11 Dec, 1 pm.
+Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10, 12:45. Next meeting: Fri 11 Dec, 1 pm.
 
 ## Now (10 Dec, midday): plan of 10 Dec (replaces the earlier plan; `docs/decisions.md`)
 
@@ -21,14 +21,20 @@ Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10
     one shape. Checked: the images cause it, not the code or the GPU. VGGT's cameras jump with image differences too
     small to see.
 - **Step 2, Route A variants on the 24-view rig: running** (submitted 11:42).
-  - Jobs: prep 43643774, 96 runs 43643775 (8 at a time, L40S or H200), report 43643776 (CPU).
+  - Jobs: prep 43643774; runs 43643775 (30 runs done by 12:34); report 43643776 (CPU).
+  - At 12:30 only one GPU of galhp and gmsap was still ours (other jobs took the H200s). One TS+ run keeps an L40S
+    about half busy (1.1 GB of GPU memory), so the 66 remaining runs were resubmitted 4 per GPU as 43643898
+    (`slurm/routeA2_packed.sbatch`); the report now waits for them. Expected end about 15:00 on one GPU, sooner if
+    more free up. In packed runs the wall time includes the other runs on the GPU; the scores do not depend on it.
   - Runs: thingi_105924, thingi_697228, thingi_77949 and thingi_105924 with colour patches, x 2 start meshes, x 12
     variants: E1, E1bg, E2, E2bg, E2bgslow, (a) x 2, (b), (c) x 2, Large Steps x 2.
   - Smoke tests passed (43643607, 43643633, 43643646, 43643687). The held-out curve's last point equals TS+'s
     render.py + metrics.py to 0.01 dB for all 8 variants tested.
 - **Step 3, ShapeNet: waiting for access.**
   - `hf auth whoami` = fahadqaseem, but downloads from ShapeNet/ShapeNetCore still answer 403 (GatedRepoError,
-    checked 10 Dec, 11:43).
+    checked 10 Dec, 11:43 and 12:37).
+  - The GPU part of step 3 takes ShapeNet scene names (`rigs.sbatch`, `routeA2.sbatch` with a separate report name);
+    a GPU test on a stand-in scene (43643845) runs after step 2.
   - Ready to start as soon as access arrives: `sbatch slurm/shapenet_prep.sbatch` (CPU). It downloads 10 candidate
     synsets (about 2.3 GB, pinned), screens them for part colours and hidden interior parts (rule fixed in
     decisions.md), and renders the 5 picked objects with the 24-view rig and the held-out views. The picks are added
