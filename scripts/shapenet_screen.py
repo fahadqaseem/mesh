@@ -17,8 +17,10 @@ render_views.normalise (Y-up, unit sphere), as the renders see it:
   degrees), i.e. the unobserved surface to expect;
 - faces, connected parts, textured share of the area, and a thumbnail (<out>/thumbs/).
 
-Writes <out>/screen.csv and, per synset, a contact sheet of the best candidates (<out>/sheet_<synset>.png).
-Eligible: enclosed share <= --max-enclosed and n_colours >= --min-colours. Rank: n_colours (more first), then unseen
+--merge <out folders> merges the screen.csv of several screens (one per synset, run in parallel) and picks from
+all of them. Writes <out>/screen.csv and, per synset, a contact sheet of the best candidates (<out>/sheet_<synset>.png).
+Eligible: enclosed share <= --max-enclosed, n_colours >= --min-colours and transparent materials (alpha < 0.95;
+rendered opaque) on at most --max-transparent of the area. Rank: n_colours (more first), then unseen
 share (less first). The suggested pick is the best eligible model of each synset, for the --pick best synsets.
 """
 from __future__ import annotations
@@ -39,7 +41,8 @@ from render_views import baked_copy, look_at, multi_ring_poses, normalise, two_s
 RIG = {"n": 8, "elevations": [20.0, 50.0, -10.0], "radius": 3.0}   # the 24-view rig of step 1 (data/scenes_r24)
 YFOV = np.deg2rad(40)                                                # render_views.py's camera
 FIELDS = ["synset", "model_id", "eligible", "n_colours", "colour_shares", "colours_hex", "enclosed_share",
-          "unseen_by_rig", "textured_share", "faces", "parts", "screen_s", "error"]
+          "unseen_by_rig", "textured_share", "transparent_share", "faces", "parts", "screen_s", "error"]
+OPAQUE = 242                       # material alpha (0-255) below this counts as transparent (glTF alpha < 0.95)
 
 
 def srgb_to_lab(rgb: np.ndarray) -> np.ndarray:
@@ -183,6 +186,7 @@ def screen_model(path: Path, sphere: list[np.ndarray], rig: list[np.ndarray], ar
     area = np.concatenate([b.area_faces for b in baked])
     textured = sum(p.area for p, b in zip(parts, baked) if getattr(getattr(p.visual, "material", None), "image", None)
                    is not None)
+    transparent = sum(p.area for p in parts if material_alpha(p) < OPAQUE)   # rendered opaque, but glass in reality
     groups = colour_groups(rgb, area, args.min_share, args.min_de)
     pts, _ = trimesh.sample.sample_surface(mesh, args.samples, seed=args.seed)
     enclosed = 1.0 - seen_by(mesh, pts, sphere, args.size).mean()
@@ -198,13 +202,52 @@ def screen_model(path: Path, sphere: list[np.ndarray], rig: list[np.ndarray], ar
     return {"n_colours": len(groups), "colour_shares": ";".join(f"{g['share']:.3f}" for g in groups),
             "colours_hex": ";".join(hexes), "enclosed_share": round(float(enclosed), 4),
             "unseen_by_rig": round(float(unseen), 4), "textured_share": round(float(textured / max(mesh.area, 1e-12)), 3),
+            "transparent_share": round(float(transparent / max(mesh.area, 1e-12)), 4),
             "faces": len(mesh.faces), "parts": n_parts, "screen_s": round(time.time() - t0, 1), "error": "",
-            "eligible": bool(enclosed <= args.max_enclosed and len(groups) >= args.min_colours)}
+            "eligible": bool(enclosed <= args.max_enclosed and len(groups) >= args.min_colours
+                             and transparent <= args.max_transparent * max(mesh.area, 1e-12))}
+
+
+def material_alpha(part: trimesh.Trimesh) -> int:
+    """The alpha (0-255) of a part's material colour; 255 without a material colour."""
+    c = np.asarray(getattr(getattr(part.visual, "material", None), "main_color", [0, 0, 0, 255])).ravel()
+    return int(c[3]) if len(c) > 3 else 255
 
 
 def rank_key(row: dict) -> tuple:
     """Eligible first, then more colour groups, then less surface unseen by the rig."""
     return (not row.get("eligible"), -int(row.get("n_colours") or 0), float(row.get("unseen_by_rig") or 1.0))
+
+
+def best_per_synset(rows: list[dict], k: int) -> tuple[dict[str, list[dict]], list[dict]]:
+    """Rows of each synset in rank order, and the suggested pick: the best eligible model of each synset, the k best
+    of those."""
+    by_syn: dict[str, list[dict]] = {}
+    for r in rows:
+        by_syn.setdefault(r["synset"], []).append(r)
+    ranked = {s: sorted(rs, key=rank_key) for s, rs in sorted(by_syn.items())}
+    best = [rs[0] for rs in ranked.values() if rs[0].get("eligible")]
+    return ranked, sorted(best, key=rank_key)[:k]
+
+
+def read_rows(path: Path) -> list[dict]:
+    """screen.csv rows, with eligible as a bool (the other fields stay strings; rank_key converts them)."""
+    with open(path, newline="") as fh:
+        return [{**r, "eligible": r["eligible"] == "True"} for r in csv.DictReader(fh)]
+
+
+def write_pick(rows: list[dict], out: Path, k: int) -> list[dict]:
+    """Print the per-synset summary and write <out>/pick.txt; returns the pick."""
+    ranked, pick = best_per_synset(rows, k)
+    for s, rs in ranked.items():
+        n_ok = sum(bool(r["eligible"]) for r in rs)
+        print(f"[shapenet_screen] {s}: {n_ok} of {len(rs)} eligible" +
+              (f"; best {rs[0]['model_id']} ({rs[0]['n_colours']} colours, unseen {float(rs[0]['unseen_by_rig']):.3f})"
+               if n_ok else ""))
+    (out / "pick.txt").write_text("".join(f"{r['synset']}/{r['model_id']}\n" for r in pick))
+    print(f"[shapenet_screen] suggested pick ({len(pick)}): " + ", ".join(f"{r['synset']}/{r['model_id']}" for r in pick)
+          + f" -> {out / 'pick.txt'}")
+    return pick
 
 
 def contact_sheet(rows: list[dict], thumbs: Path, out: Path, k: int) -> None:
@@ -242,6 +285,10 @@ def main() -> None:
     ap.add_argument("--min-de", type=float, default=25.0, help="CIELAB distance between colour groups")
     ap.add_argument("--min-colours", type=int, default=3)
     ap.add_argument("--max-enclosed", type=float, default=0.01)
+    ap.add_argument("--max-transparent", type=float, default=0.01, help="largest area share of transparent materials")
+    ap.add_argument("--merge", nargs="*", default=None,
+                    help="instead of screening: merge the screen.csv of these --out folders (one screen per synset, "
+                         "run in parallel) into <out>/screen.csv and pick from all of them")
     ap.add_argument("--sheet", type=int, default=12, help="candidates per contact sheet")
     ap.add_argument("--pick", type=int, default=5, help="synsets in the suggested pick")
     ap.add_argument("--out", default="outputs/shapenet_screen")
@@ -249,6 +296,14 @@ def main() -> None:
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    if args.merge is not None:
+        rows = [r for d in args.merge for r in read_rows(Path(d) / "screen.csv")]
+        with open(out / "screen.csv", "w", newline="") as fh:
+            wr = csv.DictWriter(fh, fieldnames=FIELDS)
+            wr.writeheader()
+            wr.writerows({f: r.get(f, "") for f in FIELDS} for r in rows)
+        write_pick(rows, out, args.pick)
+        return
     models = find_models("shapenet", Path(args.root))
     wanted = {s for s in args.synsets.split(",") if s}
     if wanted:
@@ -289,20 +344,10 @@ def main() -> None:
                   f"{row['n_colours']} colours, enclosed {row['enclosed_share']:.3f}, unseen {row['unseen_by_rig']:.3f}, "
                   f"{row['faces']:,} faces, {row['screen_s']} s"), flush=True)
 
-    best = []
     for s in sorted(by_syn):
-        rs = sorted([r for r in rows if r["synset"] == s], key=rank_key)
-        contact_sheet(rs, out / "thumbs", out / f"sheet_{s}.png", args.sheet)
-        n_ok = sum(r["eligible"] for r in rs)
-        print(f"[shapenet_screen] {s}: {n_ok} of {len(rs)} eligible" +
-              (f"; best {rs[0]['model_id']} ({rs[0]['n_colours']} colours, unseen {rs[0]['unseen_by_rig']:.3f})"
-               if n_ok else ""))
-        if n_ok:
-            best.append(rs[0])
-    pick = sorted(best, key=rank_key)[:args.pick]
-    (out / "pick.txt").write_text("".join(f"{r['synset']}/{r['model_id']}\n" for r in pick))
-    print(f"[shapenet_screen] suggested pick ({len(pick)}): " + ", ".join(f"{r['synset']}/{r['model_id']}" for r in pick)
-          + f" -> {out / 'pick.txt'}")
+        contact_sheet(sorted([r for r in rows if r["synset"] == s], key=rank_key), out / "thumbs",
+                      out / f"sheet_{s}.png", args.sheet)
+    write_pick(rows, out, args.pick)
 
 
 if __name__ == "__main__":

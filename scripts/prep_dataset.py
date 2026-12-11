@@ -16,6 +16,8 @@ Layouts and access (neither dataset is downloaded by this script; both are gated
   (--up y). Rendered with its own materials and UV textures (--texture original). Access: accept the terms at
   https://huggingface.co/datasets/ShapeNet/ShapeNetCore (per-synset zips), then
   `hf download ShapeNet/ShapeNetCore <synset>.zip --repo-type dataset --local-dir data/shapenet_raw` and unzip.
+  The glTF copy (https://huggingface.co/datasets/ShapeNet/shapenetcore-gltf, the access granted on 11 Dec) is read
+  from <root>/<synset>/<model_id>.gltf (scripts/shapenet_gltf_download.py); its materials are flat base colours.
 - Toys4K: OBJ files without materials (toys4k_obj_files.zip, after the access form at
   https://github.com/rehg-lab/lowshot-shapebias/tree/main/toys4k). Any *.obj under <root> counts; the category is the
   first folder below <root> and the id the file's parent folder. Blender OBJ exports are Y-up (--up y). No
@@ -39,8 +41,10 @@ def find_models(dataset: str, root: Path) -> list[tuple[str, str, Path]]:
     """(category, model id, path) for every model under root, sorted."""
     out = []
     if dataset == "shapenet":
-        for p in sorted(root.glob("*/*/models/model_normalized.obj")):
+        for p in sorted(root.glob("*/*/models/model_normalized.obj")):         # ShapeNetCore v2 OBJ zips
             out.append((p.parents[2].name, p.parents[1].name, p))
+        for p in sorted(root.glob("*/*.gltf")):                                 # glTF copy (shapenet_gltf_download.py)
+            out.append((p.parent.name, p.stem, p))
     else:
         for p in sorted(root.rglob("*.obj")):
             rel = p.relative_to(root).parts

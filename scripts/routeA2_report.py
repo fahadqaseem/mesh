@@ -46,6 +46,14 @@ VARIANTS = {   # name: (label, family, line style)
     "c5": ("(c) umbrella Laplacian of V, kappa 0.5", "c", "--"),
     "ls3e2": ("(d) Large Steps, lr 3e-2 (paper)", "ls", "-"),
     "ls3e3": ("(d) Large Steps, lr 3e-3", "ls", "--"),
+    # 11 Dec plan, item 3: (e) the (a) penalty on the normal part of V - V0 only, plus a fold guard (faces past 90
+    # degrees from their start normal pushed back); on E2bg (full vertex lr from 1k) unless marked slow
+    "e5": ("(e) normal-part Laplacian, kappa 0.5, fold guard", "e", "-"),
+    "e05": ("(e) normal-part Laplacian, kappa 0.05, fold guard", "e", ":"),
+    "e5slow": ("(e) kappa 0.5, fold guard, on E2bgslow", "e", "--"),
+    "e5g60": ("(e) kappa 0.5, fold guard from 60 degrees", "e", "-."),
+    "e5nf": ("(e) kappa 0.5, no fold guard", "e", (0, (1, 3))),
+    "E2bgfg": ("E2 + random background + fold guard only", "E2bg", "--"),
 }
 FROZEN = ("E1", "E1bg")       # baselines: no vertex motion
 
@@ -57,7 +65,8 @@ def frozen_base(v: str) -> str:
 
 # reference categorical palette of the dataviz method, light surface, fixed order; one colour per family
 FAMILY_COLOUR = {"E1": "#257de0", "E2": "#f47230", "E2bg": "#00b894", "E2bgslow": "#f2a600", "a": "#ee7fac",
-                 "b": "#008a17", "c": "#6a4ce2", "ls": "#ec4647"}
+                 "b": "#008a17", "c": "#6a4ce2", "ls": "#ec4647",
+                 "e": "#008a17"}   # (e) shares (b)'s green: both normal-only ideas, never in the same report
 
 
 def token_dir(root: Path, tok: str) -> tuple[str, Path, bool]:
@@ -370,7 +379,8 @@ def curves_figure(R: dict, tokens: list[str], variants: list[str], out: Path) ->
                          "xtick.color": "#666666", "ytick.color": "#666666"})
     fig, axes = plt.subplots(3, 2, figsize=(12.5, 12.6))
     ladder = ["E1", "E1bg", "E2", "E2bg", "E2bgslow"]
-    smooth = ["E1bg", "E2bgslow", "a05", "a5", "b", "c05", "c5", "ls3e2", "ls3e3"]
+    smooth = ["E1bg", "E2bgslow", "a05", "a5", "b", "c05", "c5", "ls3e2", "ls3e3",
+              "e5", "e05", "e5slow", "e5g60", "e5nf", "E2bgfg"]
     panels = [(axes[0, 0], "test_psnr", ladder, "Held-out PSNR (dB): the ladder"),
               (axes[0, 1], "test_psnr", smooth, "Held-out PSNR (dB): smoothing options on E2bgslow"),
               (axes[1, 0], "CD", ladder, "Chamfer x100 (protocol v1; lower is better): the ladder"),

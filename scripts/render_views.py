@@ -150,7 +150,8 @@ def baked_copy(geom: trimesh.Trimesh, max_edge: float = 0.015, max_faces: int = 
         if vis.kind == "texture":
             # a material without a usable texture: its flat colour on every face (trimesh's to_color() drops the
             # material colour when there are no UVs and returns the default grey)
-            colour = np.asarray(getattr(vis.material, "main_color", [102, 102, 102, 255]), np.uint8)
+            rgb = np.asarray(getattr(vis.material, "main_color", [102, 102, 102, 255]), np.uint8).ravel()[:3]
+            colour = np.r_[rgb, 255].astype(np.uint8)   # opaque: transparent materials (glTF alpha, OBJ d) would blend
             out.visual = trimesh.visual.ColorVisuals(out, face_colors=np.tile(colour, (len(out.faces), 1)))
         else:
             out.visual = vis

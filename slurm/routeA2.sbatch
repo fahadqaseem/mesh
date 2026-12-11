@@ -20,12 +20,17 @@
 #   b         E2bgslow + (b) normal-only motion (V = V0 + t n0, Adam on the scalar t)
 #   c05, c5   E2bgslow + (c) umbrella Laplacian on V, kappa 0.05 and 0.5
 #   ls3e2, ls3e3  random background, frozen until 5000, Large Steps (lambda 19, AdamUniform lr 3e-2 (paper) and 3e-3)
+#   e5, e05   (11 Dec, item 3) E2bg + (e) Laplacian of the normal part of V - V0 (kappa 0.5, 0.05) + fold guard 0.1
+#   e5slow    E2bgslow + the same (e) at kappa 0.5;  e5g60: e5 with the guard from 60 degrees;  e5nf: e5 without it
+#   E2bgfg    E2bg + fold guard only
 # MODE=prep   one array task per shape token: (patch shape) the pipeline on the patch photos, MeshFlow start meshes,
 #             scene folders (tsplus_prep.py), Metric3D normals of the train views
 # MODE=run    one array task per (shape, start, variant): train, TS+ render.py + metrics.py on the held-out views,
 #             scripts/tsplus_mesh_eval.py (colour-boundary test for the patch shape)
 # MODE=report (CPU is enough) scripts/routeA2_report.py
 # Submit: slurm/routeA2_submit.sh (prep -> run array -> report, with dependencies).
+# CAMS=vggt (11 Dec plan, item 2; give it its own OUTROOT): training cameras = the pipeline's VGGT cameras mapped into
+# the GT frame by its align/sim3.json (camera variant B, scripts/tsplus_prep.py --cameras vggt); held-out views keep GT.
 source slurm/common.sh
 ROOT=$PWD
 RIG=${RIG:?set RIG to the rig chosen in step 1 (v8, v12, v24 or v30)}
@@ -59,9 +64,11 @@ shape_vars() {   # $1 = token -> s, SC, HELD, IMG, TEX, RUNP (pipeline run), D (
   else IMG=images_tex; TEX=procedural; RUNP=${s}_$RIG; D=$OUTROOT/$s; fi
 }
 
+CAMFL=""
 case ${MODE:?set MODE=prep, run or report} in
 prep)
   shape_vars ${TOKENS[$SLURM_ARRAY_TASK_ID]}
+  [ "${CAMS:-gt}" = vggt ] && CAMFL="--cameras vggt --run outputs/$RUNP"
   mkdir -p $D
   echo "[prep] $s $TEX rig $RIG -> $D"
   {
@@ -83,10 +90,10 @@ r = score_new('$s', '${RUNP#$s}'); print('[score] $RUNP CD %.3f out@0.02 %.1f' %
             --out outputs/${s}_gtk4fps/mesh --seed 0 --dtype fp32; }; } &&
     python scripts/tsplus_prep.py --scene $SC --mesh outputs/${RUNP}k4fps/mesh/meshflow_s0.ply \
         --colors outputs/$RUNP/align/points_aligned.ply --out-scene $D/scene --out-init $D/init_tsdf.npz \
-        --train-ids $IDS --test-scene $HELD --images $IMG &&
+        --train-ids $IDS --test-scene $HELD --images $IMG $CAMFL &&
     python scripts/tsplus_prep.py --scene $SC --mesh outputs/${s}_gtk4fps/mesh/meshflow_s0.ply \
         --colors outputs/$RUNP/align/points_aligned.ply --out-scene $D/scene --out-init $D/init_gtref.npz \
-        --train-ids $IDS --test-scene $HELD --images $IMG &&
+        --train-ids $IDS --test-scene $HELD --images $IMG $CAMFL &&
     tsp python scripts/tsplus_normals.py --scene $D/scene
   } > $D/prep.log 2>&1 || { echo "$D prep FAILED"; tail -20 $D/prep.log; exit 1; }
   grep -E "^\[(score|mesh_eval|tsplus_prep|tsplus_normals)\]" $D/prep.log || true
@@ -108,6 +115,13 @@ run)
     c5) FL="$SLOW --smooth umbrella --smooth_kappa 0.5" ;;
     ls3e2) FL="--random_background --vertex_freeze_until 5000 --smooth largesteps --ls_lr 3e-2" ;;
     ls3e3) FL="--random_background --vertex_freeze_until 5000 --smooth largesteps --ls_lr 3e-3" ;;
+    # 11 Dec plan, item 3: (e) normal-part Laplacian + fold guard, on E2bg unless marked slow
+    e5) FL="--random_background --smooth normal_lap --smooth_kappa 0.5 --fold_guard 0.1" ;;
+    e05) FL="--random_background --smooth normal_lap --smooth_kappa 0.05 --fold_guard 0.1" ;;
+    e5slow) FL="$SLOW --smooth normal_lap --smooth_kappa 0.5 --fold_guard 0.1" ;;
+    e5g60) FL="--random_background --smooth normal_lap --smooth_kappa 0.5 --fold_guard 0.1 --fold_cos 0.5" ;;
+    e5nf) FL="--random_background --smooth normal_lap --smooth_kappa 0.5" ;;
+    E2bgfg) FL="--random_background --fold_guard 0.1" ;;
     *) echo "unknown variant $E"; exit 1 ;;
   esac
   M=$D/${inp}_$E

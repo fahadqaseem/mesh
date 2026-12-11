@@ -40,10 +40,19 @@ Variants of the 10 Dec plan (step 2), all in memory as well:
                  combinatorial Laplacian (largesteps.geometry.compute_matrix), u optimised by largesteps' AdamUniform
                  at --ls_lr with TS+'s vertex decay shape (x 1/100 over 30k), V = M^-1 u by its Cholesky solver;
                  TS+'s Adam no longer moves the vertices.
-  (a) and (c) are added to the vertex gradient by a hook, with lambda = g_rms / (kappa e): g_rms the RMS photometric
+    normal_lap   (e) (11 Dec plan, item 3) the (a) penalty on the normal part of the displacement only,
+                 (lambda/2) |U P (V - V0)|^2 with P the per-vertex projector n0 n0^T (n0 as for (b); sign-free), and
+                 its gradient projected by P as well: neighbours moving apart along the normal costs, sliding along the
+                 surface is free. Meant with --fold_guard.
+  (a), (c) and (e) are added to the vertex gradient by a hook, with lambda = g_rms / (kappa e): g_rms the RMS photometric
   vertex gradient over the 500 iterations before the vertices start moving, e the start mesh's median edge length,
   kappa = --smooth_kappa. So one vertex kappa e / 1.17 off its neighbours' mean (displacement for (a), position for
-  (c)) is pulled back as hard as the typical photometric push.
+  (c), normal part for (e)) is pulled back as hard as the typical photometric push.
+- --fold_guard kappa_f (11 Dec plan, item 3; 0 = off): from the iteration the vertices start moving, the penalty
+  lambda_f sum_f max(0, fold_cos - cos theta_f) over the faces, theta_f the angle between a face's normal and its start
+  normal (same winding, so the sign is defined per face), added to the vertex gradient before the optimizer step, with
+  lambda_f = g_rms e / kappa_f: a face past the threshold (default 90 degrees, --fold_cos 0) pushes its vertices back
+  about 1 / kappa_f times as hard as the typical photometric push. Degenerate start faces are skipped.
 - every --curve_every iterations: PSNR and L1 of the held-out (test) views and the training views (white
   background, rendered as render.py renders a saved model: 4x supersampling, solid triangles), mean vertex displacement and faces flipped against the start, into tsplus_run.json "curve"; the
   vertices themselves into <model>/curve_vertices.npz (geometry over iterations: scripts/tsplus_mesh_eval.py).
@@ -90,8 +99,11 @@ def main() -> None:
     parser.add_argument("--normals_dir", default=None, help="default: <source_path>/normals")
     parser.add_argument("--masks_dir", default=None, help="default: <source_path>/masks (alpha of the training views)")
     parser.add_argument("--vertex_freeze_until", type=int, default=0, help="vertex lr 0 before this iteration")
-    parser.add_argument("--smooth", choices=["none", "disp_lap", "normal_only", "umbrella", "largesteps"], default="none")
-    parser.add_argument("--smooth_kappa", type=float, default=0.05, help="(a)/(c) strength, see the docstring")
+    parser.add_argument("--smooth", choices=["none", "disp_lap", "normal_only", "umbrella", "largesteps", "normal_lap"],
+                        default="none")
+    parser.add_argument("--smooth_kappa", type=float, default=0.05, help="(a)/(c)/(e) strength, see the docstring")
+    parser.add_argument("--fold_guard", type=float, default=0.0, help="fold guard kappa_f (0 = off), see the docstring")
+    parser.add_argument("--fold_cos", type=float, default=0.0, help="fold guard threshold on cos theta (0 = 90 degrees)")
     parser.add_argument("--ls_lambda", type=float, default=19.0, help="Large Steps lambda in I + lambda L")
     parser.add_argument("--ls_lr", type=float, default=3e-2, help="Large Steps (AdamUniform) initial learning rate")
     parser.add_argument("--curve_every", type=int, default=500)
@@ -135,11 +147,15 @@ def main() -> None:
         """Smoothing set-up on the start mesh and the vertex gradient hook (statistics, (a), (c))."""
         v0, f = STATE["vertices0"], STATE["faces0"]
         e, U, Ut = edge_graph(f, v0.shape[0])
+        fn0 = face_normals(v0, f)
         STATE.update(U=U, Ut=Ut, edge_median=float((v0[e[:, 0]] - v0[e[:, 1]]).norm(dim=1).median()),
-                     fn0=face_normals(v0, f), g2=[], g2_window=[], smooth_lambda=None, grad_rms_calib=None)
+                     fn0=fn0, fold_ok=fn0.norm(dim=1) > 0, g2=[], g2_window=[], smooth_lambda=None,
+                     grad_rms_calib=None, fold_lambda=None, fold_active=[])
+        if args.smooth in ("normal_only", "normal_lap"):
+            STATE["n0"] = start_normals(v0, f)
         if args.smooth == "normal_only":                               # V = V0 + t n0, Adam on the scalar t
             t = nn.Parameter(torch.zeros(v0.shape[0], 1, device=v0.device))
-            STATE.update(n0=start_normals(v0, f), nt=t, nt_opt=torch.optim.Adam([t], lr=0.0, eps=1e-15))
+            STATE.update(nt=t, nt_opt=torch.optim.Adam([t], lr=0.0, eps=1e-15))
         if args.smooth == "largesteps":
             from largesteps.geometry import compute_matrix
             from largesteps.optimize import AdamUniform
@@ -168,17 +184,41 @@ def main() -> None:
             STATE["g2_window"].append(g2)
             if move_from - 500 <= it < move_from:
                 STATE["g2"].append(g2)
-            if args.smooth in ("disp_lap", "umbrella") and it >= move_from:
-                if STATE["smooth_lambda"] is None:
-                    STATE["grad_rms_calib"] = float(np.sqrt(np.mean(STATE["g2"])))
-                    STATE["smooth_lambda"] = STATE["grad_rms_calib"] / (args.smooth_kappa * STATE["edge_median"])
+            lap = args.smooth in ("disp_lap", "umbrella", "normal_lap")
+            if it < move_from or not (lap or args.fold_guard > 0):
+                return None
+            if STATE["grad_rms_calib"] is None:                       # first moving iteration: calibrate
+                STATE["grad_rms_calib"] = float(np.sqrt(np.mean(STATE["g2"])))
+                e = STATE["edge_median"]
+                if lap:
+                    STATE["smooth_lambda"] = STATE["grad_rms_calib"] / (args.smooth_kappa * e)
                     print(f"[tsplus_from_mesh] {args.smooth}: g_rms {STATE['grad_rms_calib']:.3e} over "
-                          f"{len(STATE['g2'])} iterations, edge {STATE['edge_median']:.4g}, kappa {args.smooth_kappa}"
+                          f"{len(STATE['g2'])} iterations, edge {e:.4g}, kappa {args.smooth_kappa}"
                           f" -> lambda {STATE['smooth_lambda']:.4g}")
-                d = model.vertices.detach() - (v0 if args.smooth == "disp_lap" else 0)
-                return g + STATE["smooth_lambda"] * torch.sparse.mm(STATE["Ut"], torch.sparse.mm(STATE["U"], d))
-            return None
+                if args.fold_guard > 0:                               # applied in vertex_step (no autograd in here)
+                    STATE["fold_lambda"] = STATE["grad_rms_calib"] * e / args.fold_guard
+                    print(f"[tsplus_from_mesh] fold guard: cos threshold {args.fold_cos}, kappa_f {args.fold_guard}"
+                          f" -> lambda_f {STATE['fold_lambda']:.4g}")
+            if not lap:
+                return None
+            if args.smooth == "normal_lap":
+                n = STATE["n0"]
+                d = ((model.vertices.detach() - v0) * n).sum(1, keepdim=True) * n
+                h = torch.sparse.mm(STATE["Ut"], torch.sparse.mm(STATE["U"], d))
+                return g + STATE["smooth_lambda"] * (h * n).sum(1, keepdim=True) * n   # sliding stays free
+            d = model.vertices.detach() - (v0 if args.smooth == "disp_lap" else 0)
+            return g + STATE["smooth_lambda"] * torch.sparse.mm(STATE["Ut"], torch.sparse.mm(STATE["U"], d))
         model.vertices.register_hook(hook)
+
+    def fold_grad(v: torch.Tensor) -> torch.Tensor:
+        """Gradient of sum_f max(0, fold_cos - cos theta_f) over the non-degenerate start faces (see --fold_guard)."""
+        with torch.enable_grad():
+            x = v.detach().requires_grad_(True)
+            fn, fn0 = face_normals(x, STATE["faces0"]), STATE["fn0"]
+            cos = (fn * fn0).sum(1) / (fn.norm(dim=1) * fn0.norm(dim=1)).clamp_min(1e-30)
+            over = torch.relu(args.fold_cos - cos)[STATE["fold_ok"]]
+            STATE["fold_active"].append(int((over > 0).sum()))
+            return torch.autograd.grad(over.sum(), x)[0]
 
     def mesh_init(self, pcd, opacity, set_sigma):                       # replaces create_from_pcd
         v = torch.tensor(init["vertices"], dtype=torch.float32, device="cuda")
@@ -232,6 +272,8 @@ def main() -> None:
 
         def vertex_step(*sa, **sk):
             v = self.vertices
+            if STATE["fold_lambda"] is not None and v.grad is not None and STATE["iteration"] >= move_from:
+                v.grad = v.grad + STATE["fold_lambda"] * fold_grad(v)
             if args.smooth == "largesteps":
                 g, v.grad = v.grad, None                              # TS+'s Adam skips the vertices
                 out = step(*sa, **sk)
@@ -400,6 +442,9 @@ def main() -> None:
            "edge_median": STATE["edge_median"], "ls_lambda": args.ls_lambda if args.smooth == "largesteps" else None,
            "ls_lr": args.ls_lr if args.smooth == "largesteps" else None,
            "ls_roundtrip_max_err": STATE.get("ls_roundtrip_max_err"), "ls_solver": STATE.get("ls_solver"),
+           "fold_guard": args.fold_guard, "fold_cos": args.fold_cos, "fold_lambda": STATE["fold_lambda"],
+           "fold_active_faces_mean": float(np.mean(STATE["fold_active"])) if STATE["fold_active"] else None,
+           "fold_active_faces_last": STATE["fold_active"][-1] if STATE["fold_active"] else None,
            "curve": STATE["curve"],
            "train_s": train_s, "gpu_peak_allocated_gib": torch.cuda.max_memory_allocated() / 2 ** 30,
            "gpu_peak_reserved_gib": torch.cuda.max_memory_reserved() / 2 ** 30,
