@@ -3,36 +3,35 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
-Plan of 10 Dec (Fahad; `docs/decisions.md`, 2026-12-10):
-1. [x] **Step 1, rig: 24 views (3 rings x 8 at 50, 20 and -10 degrees)**, by the rule fixed before the table (rigs
-       entry, `docs/results/2026-12-10_rigs.md`). Flagged: 24 views are not better than 12 on Chamfer.
-2. [x] **Step 2, Route A variants on the 24-view rig: best by the fixed rule = (c) umbrella Laplacian of V, kappa 0.5
-       (c5).** 96 runs (routeA2 entry, `docs/results/2026-12-10_routeA2.md`): held-out PSNR +4.72 dB over the frozen
-       run with the same background (6 of 6 runs), Chamfer x0.87, 3.2% of the faces flipped. a5 is a close second
-       and is better on the object (6 of 6 runs), so step 3 runs both.
-3. [ ] **Step 3, ShapeNet:** 5 objects from different categories with the 24-view rig, pipeline, then E1, E1bg, c5
-       and a5; the main before/after figure shows c5. Waits for Fahad's Hugging Face access (still 403 at 15:05,
-       10 Dec). Ready, two commands:
-       - `sbatch slurm/shapenet_prep.sbatch` (CPU): downloads the candidate synsets (decisions.md, 10 Dec; about
-         2.3 GB), screens them (`scripts/shapenet_screen.py`), renders the 5 picks with the 24-view rig and the
-         held-out views (`prep_dataset.py --ids pick.txt`);
-       - then `bash slurm/step3_submit.sh` (GPU): pipeline (`rigs.sbatch`, v24), Route A with E1, E1bg, step 2's
-         best variant (c5) and a5 (`EXTRA`); the 40 runs go through a queue, 4 per GPU (`QUEUE=` for one GPU per
-         run); report `docs/results/<date>_routeA_shapenet.md` (`DRY=1` prints every job first).
+Plan of 11 Dec (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order. Steps 1 and 2 of the plan of 10 Dec are
+done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries below).
+1. [~] **Step 3, ShapeNet** on the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 82 of
+       800 candidates (10 categories x 80) eligible; picked guitar, skateboard, laptop, lamp, bench
+       (`configs/shapenet_shapes.txt`; MeshFlow training must drop them: `configs/eval_exclusion_shapenet.txt`).
+       Submitted 00:39: pipeline 43653647 -> prep 43653648 -> 50 Route A runs (E1, E1bg, c5, a5, E2bg x 2 starts,
+       queue 43653649) -> report 43653650 (`docs/results/2026-12-11_routeA_shapenet.md`). Control (same objects,
+       procedural texture, E2bg): renders 43653673 -> prep 43653652 -> queue 43653653. Colour-edge effect measured on
+       the GT's own material boundaries (`scripts/colour_boundary_check.py`).
+2. [~] **Fair-camera check:** E1bg, a5, c5 from the 3 set B TSDF starts with the pipeline's own VGGT cameras (queue
+       43653616), and Sim(3)-ICP Chamfer (`scripts/icp_chamfer.py`; step 2's runs done: TSDF starts a5 x0.84 -> x0.90
+       after ICP, c5 x0.73 -> x0.78). Report job 43653635 -> `docs/results/2026-12-11_camera_check.md`. Until it is in,
+       the geometry claim stays "cleaning, not refinement".
+3. [~] **(e) normal-part smoothing with a fold guard:** 24 runs on the patch shape and its procedural control, both
+       starts (queue 43653603; report 43653634 -> `docs/results/2026-12-11_routeA_normal_smoothing.md`). If it keeps
+       the colour-edge effect with < 5% flipped faces: run it on the ShapeNet objects too.
+4. [~] **TSDF min_views 2 and 3 at 24 views**, for the next round only (step 3 keeps min_views 1): 43653614, 12 shapes,
+       one VGGT pass per shape (step 1 kept no depth maps) -> `scripts/tsdf_minviews_report.py`.
+5. [~] **Clean-up before export** (`photo2mesh.mesh.cleanup`: zero-area faces, pieces under 1% of the area):
+       a5, c5 and E1bg + clean-up re-rendered (43653670).
+6. [ ] **Summary for the meeting, by 11 am:** `scripts/meeting_summary.py` -> `docs/results/2026-12-11_meeting_summary.md`
+       (and a private artifact page).
 Earlier items still open:
-4. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
+7. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
        `docs/meshflow_training_plan.md` (design only; evaluation objects excluded from every training split). No
        training yet.
-5. [ ] Fallback, only if Route A shows no improvement (Dec 7 decision): dense TS+, then simplification.
-6. [ ] Points-stage Gaussians, if any: Gaussian Surfels (Dai et al. 2024) only. Gaussian gap fill is off the main path.
-7. [ ] Unseen surface (the rig never sees the underside): views from below.
-8. [ ] TSDF threshold that grows with the number of views (rigs entry: outliers 13.7% at 8 views, 27.1% at 30, with
-       `min_views: 1`). Not tried: it would change the pipeline under the rig comparison.
-9. [ ] Route A smoothing that leaves sliding along the surface free and smooths only the normal direction. Step 2:
-       free vertices move edges onto colour boundaries, and every smoothing option tested stops that. Not started;
-       for Fahad (status.md, open questions).
-10. [ ] Route A mesh clean-up before export: c5 collapses floaters into faces with almost no area, which stay in the
-       mesh (fixed faces). Drop degenerate faces and tiny pieces. Not started.
+8. [ ] Fallback, only if Route A shows no improvement (Dec 7 decision): dense TS+, then simplification.
+9. [ ] Points-stage Gaussians, if any: Gaussian Surfels (Dai et al. 2024) only. Gaussian gap fill is off the main path.
+10. [ ] Unseen surface (the rig never sees the underside): views from below.
 Done 10 Dec: first Route A (E1 / E2, `docs/results/2026-12-10_routeA_tsplus.md`); the shape smoothing term (Dec 7
 decision) is now part of step 2.
 Done 10 Dec: Mac vs Grid runtime of set B (Prof. Zhong's question), `docs/results/2026-12-10_mac_vs_grid_runtime.md`.
