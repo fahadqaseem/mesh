@@ -1,67 +1,64 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 01:05 (overnight block under way).
-Next meeting: Fri 11 Dec, 1 pm.
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 01:35 (overnight block under way).
+Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
+(slug 5e49d8a2-06f0-4073-80d6-665c234194a2), built from `docs/results/2026-12-11_meeting_summary.md` by
+`scripts/summary_page.py`.
 
 ## Now (11 Dec, night): plan of 11 Dec (`docs/decisions.md`)
 
-ShapeNet access came through for the glTF copy only (`ShapeNet/shapenetcore-gltf`; `ShapeNet/ShapeNetCore` still
-refuses), so step 3 runs on it. All six items are under way; job ids and outputs: `docs/experiments.md` → Next up.
+Job ids and outputs: `docs/experiments.md` → Next up.
 
-1. **Step 3, ShapeNet:** 5 objects by the fixed screen: guitar, skateboard, laptop, lamp, bench (83 of 800 eligible;
-   figure `docs/results/figures/2026-12-11_shapenet_objects.jpg`). Pipeline → 50 Route A runs (E1, E1bg, c5, a5, E2bg
-   x 2 starts) → report; control runs on the same objects with the procedural texture (E2bg). Waiting for GPUs.
-2. **Fair-camera check:** the ICP part is done.
-   - After a Sim(3) ICP, the TSDF-start Chamfer gains shrink: a5 x0.84 → x0.90, c5 x0.73 → x0.78.
-   - From the GT starts both end slightly worse after ICP (x1.04-1.05): no refinement there.
-   - The VGGT-camera runs are training (since 00:50).
-3. **(e) normal-part smoothing with a fold guard:** 16 of 24 runs done (procedural shape; patch shape to come).
-   - The guard brings flipped faces from 44% to 0%.
-   - But the guarded runs end further from the surface (Chamfer x1.10-1.41, NC 0.63-0.78), except e5slow
-     (x0.87 from TSDF, x1.01 from GT).
-   - Without the guard (e5nf) Chamfer improves most (x0.78 TSDF, x0.96 GT: the first variant below a clean start),
-     but 44% of the faces flip.
-4. **TSDF min_views 1 / 2 / 3:** 2 of 12 shapes done (first shape: outliers 1.5% / 0.4% at min_views 2 / 3); kept
-   behind the other GPU jobs on purpose.
-5. **Clean-up before export:** module, tests and render job ready; waits for a GPU. E1bg + clean-up is in as a
-   baseline: how much of c5's whole-image lead the clean-up alone gives.
-6. **Meeting summary:** `scripts/meeting_summary.py` builds it from the outputs; compact c5 vs a5 figure done
-   (`docs/results/figures/2026-12-11_c5_vs_a5.jpg`). Due 11 am.
+1. **Step 3, ShapeNet** (guitar, skateboard, laptop, lamp, bench): the pipeline ran; prep done; the 50 Route A runs
+   started 01:28 (1 of 3 GPU workers so far); control (procedural texture, E2bg) prep waits for a GPU.
+   - VGGT's cameras failed on the skateboard and the lamp (RMS 2.7 / 2.0 after Sim(3); 0.03-0.05 on the other
+     three): their TSDF starts are not the object and stay out of the means; their GT starts are fine.
+   - Material boundaries now come from face-index renders matched to the training photos (ShapeNet holds
+     coincident faces of different materials; ray casting drew boundaries across plain surfaces).
+2. **Fair-camera check: done.** With VGGT cameras the TSDF-start gains hold (a5 x0.87, c5 x0.75; after ICP
+   x0.90 / x0.79, identical to GT cameras). The appearance gain mostly does not (+1.97 -> +0.58 dB on the object for
+   a5). Claim: cleaning and denoising of the pipeline's start, no refinement of a good mesh.
+3. **(e) normal-part smoothing: done, no clean pass.** The guard stops flips (0.0-0.1%), but e5 keeps a third of
+   E2bg's colour-edge effect only outside the geometry rule (Chamfer x1.28, NC 0.72, slivers); e5slow is valid with
+   no effect left. Not run on ShapeNet.
+4. **TSDF min_views 2 / 3:** 2 of 12 shapes done; the rest waits behind step 3 on purpose (low priority).
+5. **Clean-up before export:** running (43653670).
+6. **Meeting summary:** first version published 01:30; republished as results land. Due 11 am.
 
 ## What works
 
-- **Whole pipeline on the Grid:** render → VGGT → TSDF → alignment → points vs GT → MeshFlow → protocol v1. Set B
-  reproduces the Mac (6 Dec).
-- **Grid renders match the Mac renders** (`render_views.py --preset grid`, `.envs/render`); ShapeNet glTF objects with
-  their own materials (opaque, two-sided) and with the procedural texture (`--refine edges` for long thin faces).
-- **Slurm:** GPU jobs on galhp (L40S) or gmsap (H200) with the gpu QOS; CPU jobs on mdtp without mdt25. Route A runs
-  share GPUs through a queue (`slurm/routeA2_queue.sbatch`), whose workers now run a frozen copy of the run script.
-- **Route A:** TS+ from the MeshFlow mesh with fixed faces; variants E1/E2, random background, slow vertices, (a)-(d),
-  and now (e) with a fold guard; training cameras from GT or from the pipeline's VGGT run (camera variant B).
-- **Measurements:** held-out PSNR (whole image and on the object), Chamfer over iterations, flips, Sim(3)-ICP Chamfer,
-  colour-boundary test with a control (patch cells, or the GT's own material colours for ShapeNet), clean-up re-render.
+- **Whole pipeline on the Grid:** render → VGGT → TSDF → alignment → points vs GT → MeshFlow → protocol v1.
+- **Grid renders match the Mac renders** (`render_views.py --preset grid`); ShapeNet glTF objects with their own
+  materials (opaque, two-sided), with the procedural texture (`--refine edges`), and as face-index labels matched to
+  the photos (`--labels --check-against`).
+- **Slurm:** GPU jobs on galhp (L40S) or gmsap (H200); CPU jobs on mdtp without mdt25. When the CPU queue is full,
+  short CPU steps run inside one of our running GPU jobs (`srun --jobid=<id> --overlap`; set SLURM_SUBMIT_DIR before
+  sourcing `slurm/common.sh`).
+- **Route A:** TS+ from the MeshFlow mesh with fixed faces; variants E1/E2, random background, slow vertices, (a)-(e);
+  training cameras from GT or from the pipeline's VGGT run.
+- **Measurements:** held-out PSNR (whole image and on the object), Chamfer, flips, Sim(3)-ICP Chamfer,
+  colour-boundary test with a control, clean-up re-render.
 
 ## Blocked
 
-- **GPUs:** galhp and gmsap are full tonight; our jobs wait in line (step 3's pipeline was next after another user's
-  two jobs at 00:54). Everything is submitted with dependencies, so it runs as GPUs free up.
+- **GPUs and the CPU queue are busy tonight;** everything is submitted with dependencies. VGGT on plain,
+  near-symmetric ShapeNet objects (2 of 5) gives wrong cameras: not ours to fix tonight (question below).
 
 ## Next 3 steps
 
-1. As results land: the (e) report (does it keep the colour-edge effect with < 5% flipped? if yes, ShapeNet runs);
-   the camera-check report; the clean-up rows.
-2. Step 3 report and the ShapeNet colour-edge effect against its control.
-3. The meeting summary by 11 am, in the repo and as a private artifact page.
+1. Clean-up rows; step 3 results and the ShapeNet colour-edge effect against its control (colour_boundary_check
+   on the E2bg runs and their `_proc` controls).
+2. Item 4 once step 3 has its GPUs: raise the tsdf-mv priority, then `scripts/tsdf_minviews_report.py`.
+3. Republish the meeting page with the final numbers by 11 am.
 
 ## Open questions
 
-The open questions of 10 Dec are settled by the plan of 11 Dec (c5 and a5 both through step 3; normal-only
-smoothing now; 24 views; the Grid render preset that matches the Mac).
-- **For Prof. Zhong, at the meeting: MeshFlow retraining** (`docs/meshflow_training_plan.md` section 7): targets as
-  modelled or remeshed at a budget; ShapeNet only or with Objaverse; GPUs now or the lab workstation; what "flexible
-  input resolution" means (input points tied to the vertex budget, or the dense cloud read independently of it).
-- **For Fahad, after tonight:** whether the next round's TSDF uses min_views 2 or 3 (item 4's table), and whether
-  (e) replaces a5/c5 if it keeps the colour edges.
+- **For Prof. Zhong, at the meeting:** MeshFlow retraining (`docs/meshflow_training_plan.md` section 7); whether
+  colour alignment belongs in a remeshing step rather than in vertex motion (every sliding variant degrades the mesh:
+  flips without the guard, slivers with it); pose refinement during training (the appearance gain needs exact
+  cameras); what the points stage should do on plain, symmetric objects (VGGT failed on 2 of 5 ShapeNet objects).
+- **For Fahad, after tonight:** min_views 2 or 3 for the next round (item 4); whether to run e5 on ShapeNet anyway,
+  for the colour effect on real materials, despite its geometry (not run: the plan's condition is not met).
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
