@@ -77,6 +77,38 @@ Next:
 
 ## Runs
 
+### 2026-12-11  connectivity_repair (plan of 11 Dec, second part, item B: update the connectivity, V fixed)
+Goal: Prof. Zhong's "update the connectivity" (7 Dec), cheap test first: e5nf puts the surface in the right place
+  (Chamfer x0.87, F1 0.79) and keeps the colour effect (+0.09), only its connectivity breaks (44% flipped, area x5.9):
+  can the connectivity over e5nf's final vertices be repaired with V fixed, and does the effect survive?
+Input: thingi_105924, patch photos and the procedural control, both starts, e5nf's final vertices (outputs/routeA2).
+Config: `slurm/connectivity_repair.sbatch` (job 43654858, 09:41-09:46): `scripts/connectivity_repair.py` ->
+  `photo2mesh.mesh.connectivity` (new): (flip) edge flips on the run's own faces, flips that remove folds first, then
+  flips that raise the smallest angle (flip_repair_rounds; fold = an interior edge whose two faces overlap along the
+  vertices' own PCA normal axis; non-manifold edges, 11-16% of MeshFlow's edges, never flip); (bpa) the same vertices
+  triangulated again by Open3D ball pivoting (radii 0.5-2.8 x the start's median edge). Each repaired copy rendered on
+  the 8 held-out views by TS+'s render.py with the run's own per-vertex colours (no re-fit), then
+  `scripts/connectivity_repair_eval.py` -> `docs/results/2026-12-11_connectivity_repair.md`. Folds and the
+  on-boundary share are measured against the GT (normal axis at each edge; projection on the surface), so they apply
+  to any face list; "flipped" (against the start) only exists while the faces are the start's.
+Result (patch tsdf / patch gtref / control tsdf / control gtref):
+  - e5nf as trained: fold edges 57 / 59 / 56 / 57%, area x9.8 / 12.2 / 5.5 / 6.2, AR >= 10 on 26-35% of faces,
+    held-out PSNR 27.95 / 29.26 / 29.46 / 29.26.
+  - flips: fold edges 40 / 39 / 37 / 35%, area x8.8 / 10.7 / 5.2 / 5.8, AR >= 10 20-25%, Chamfer and F1 unchanged,
+    PSNR 24.46 / 25.74 / 26.93 / 26.55 (-2.5 to -3.5 dB; on the object -4.5 to -5 dB).
+  - ball pivoting: fold edges 10 / 8 / 8 / 5%, AR >= 10 1-4%, but holes: area x0.32-0.51, 13-21% of the vertices
+    unreached, ~3,000 boundary edges; Chamfer 5.60 / 4.55 / 4.59 / 3.89 (start 5.40 / 3.56 / 4.67 / 3.56), NC 0.71-0.83,
+    PSNR 14.0-19.9.
+  - Colour-edge effect (patch minus control; TSDF / GT start): e5nf +0.087 / +0.090, after flips +0.081 / +0.082, after
+    ball pivoting +0.099 / +0.096 (+0.096 / +0.093 on edges that are not folds); a5 0.000.
+Notes: the colour alignment is carried by the vertex positions: every face list over e5nf's vertices keeps it. But no
+  repair of the final state gives a clean mesh. The vertices moved 1.7-2.4 edge lengths (median; p95 4.1-5.8), past
+  many neighbours, which local flips cannot undo (greedy flips stall: a single vertex moved 1.3-1.6 cells past its
+  neighbour already leaves 3 folds in the unit test); and e5nf bunches them (nearest-neighbour distance median 0.24-0.36
+  edge lengths, start 0.70-0.74; gaps up to 2.1-2.75), so a fresh triangulation leaves holes. Verdict for the
+  condition "if it works": no, not after the fact.
+Next: flips during training (V fixed at each pass) before the vertices get that far: runs below.
+
 ### 2026-12-11  camera_check_shapenet (step 3 follow-up to item 2: ShapeNet GT starts with the pipeline's VGGT cameras)
 Goal: the ShapeNet GT starts improved a little even after ICP (a5 / c5 x0.96 over 5 objects) with GT cameras, which
   Thingi never showed: does it survive the pipeline's own cameras?

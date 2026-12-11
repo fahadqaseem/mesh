@@ -192,13 +192,14 @@ def edge_samples(v: np.ndarray, f: np.ndarray, step: float, return_edges: bool =
 
 
 def colour_boundary(gt: trimesh.Trimesh, v0: np.ndarray, v1: np.ndarray, f: np.ndarray, scale: float,
-                    n_cells: int = 24) -> dict:
-    """Do mesh edges move onto the colour boundaries of the patches texture? Before (start mesh) and after."""
+                    n_cells: int = 24, f1: np.ndarray | None = None) -> dict:
+    """Do mesh edges move onto the colour boundaries of the patches texture? Before (start mesh) and after (faces f1
+    after training if they changed: --flip_every)."""
     bp = patch_boundary(gt, n_cells=n_cells)
     tb = cKDTree(bp)
     out = {"boundary_points": int(len(bp))}
-    for tag, v in (("before", v0), ("after", v1)):
-        es, w = edge_samples(v, f, 0.002 / scale)
+    for tag, v, ff in (("before", v0, f), ("after", v1, f if f1 is None else f1)):
+        es, w = edge_samples(v, ff, 0.002 / scale)
         d_edge, _ = cKDTree(es).query(bp)                       # boundary -> nearest mesh edge
         d_bnd, _ = tb.query(es)                                 # mesh edge -> nearest boundary
         out[f"boundary_to_edge_mean_{tag}"] = float(d_edge.mean() * scale * 100)
@@ -248,21 +249,22 @@ def main() -> None:
     a, b = np.load(args.init), np.load(run / "tsplus_mesh.npz")
     v0, f = a["vertices"].astype(np.float64), a["faces"].astype(np.int64)
     v1, f1 = b["vertices"].astype(np.float64), b["faces"].astype(np.int64)
-    assert np.array_equal(f, f1), "faces changed: the topology was not fixed"
+    tr = json.loads((run / "tsplus_run.json").read_text())
+    same = np.array_equal(f, f1)                     # --flip_every (tsplus_from_mesh.py): V fixed, faces flipped
+    assert same or tr.get("flip_every"), "faces changed: the topology was not fixed"
     gt = load_mesh(Path(args.scene) / "gt_normalized.ply")
     centre, scale = unit_cube_transform(gt)
-    m0, m1 = trimesh.Trimesh(v0, f, process=False), trimesh.Trimesh(v1, f, process=False)
+    m0, m1 = trimesh.Trimesh(v0, f, process=False), trimesh.Trimesh(v1, f1, process=False)
     s0, s1 = score_mesh(m0, gt), score_mesh(m1, gt)
-    c0, c1 = connectivity(v0, f), connectivity(v1, f)
-    assert c0 == c1
+    c0, c1 = connectivity(v0, f), connectivity(v1, f1)
+    assert c0 == c1                                  # flips keep V, T and the edge, boundary and non-manifold counts
     disp = np.linalg.norm(v1 - v0, axis=1) * scale * 100
-    ar0, ar1 = aspect_ratio(v0, f), aspect_ratio(v1, f)
-    flip = flipped_faces(v0, v1, f)
+    ar0, ar1 = aspect_ratio(v0, f), aspect_ratio(v1, f1)
+    flip = flipped_faces(v0, v1, f) if same else None   # against the start: defined only for the start's faces
     val = valence(f, len(v0))
     val = val[val > 0]
     _, _, dist0 = closest_on_gt(gt, v0)
     _, _, dist1 = closest_on_gt(gt, v1)
-    tr = json.loads((run / "tsplus_run.json").read_text())
     res = json.loads((run / "results.json").read_text()) if (run / "results.json").exists() else {}
     app = next(iter(res.values()), {})
     mem = np.loadtxt(run / "gpu_mem_mib.txt", ndmin=1) if (run / "gpu_mem_mib.txt").exists() else np.zeros(0)
@@ -276,7 +278,9 @@ def main() -> None:
            "after": {k: s1[k] for k in KEYS} | {"vert_gt_dist_mean": float(dist1.mean() * scale * 100),
                                                 "vert_gt_dist_p95": float(np.percentile(dist1, 95) * scale * 100)},
            "disp_mean": float(disp.mean()), "disp_p50": float(np.median(disp)), "disp_p95": float(np.percentile(disp, 95)),
-           "disp_max": float(disp.max()), "flipped_faces": int(flip.sum()), "flipped_share": float(flip.mean()),
+           "disp_max": float(disp.max()), "flipped_faces": None if flip is None else int(flip.sum()),
+           "flipped_share": None if flip is None else float(flip.mean()), "faces_changed": not same,
+           "flip_every": tr.get("flip_every"), "flips_total": tr.get("flips_total"), "tangent_smooth": tr.get("tangent_smooth"),
            "ar_hist_before": histogram(ar0, AR_BINS), "ar_hist_after": histogram(ar1, AR_BINS),
            "ar_median_before": float(np.median(ar0)), "ar_median_after": float(np.median(ar1)),
            "ar_over5_before": float((ar0 >= 5).mean()), "ar_over5_after": float((ar1 >= 5).mean()),
@@ -291,14 +295,14 @@ def main() -> None:
            "lr_triangles_points_init": tr["lr_triangles_points_init"], "frozen_vertices_unchanged": tr["frozen_vertices_unchanged"]}
     out["texture"] = args.texture
     out["curve"] = tr.get("curve")
-    out["geometry_curve"] = geometry_curve(run, f, gt)
+    out["geometry_curve"] = geometry_curve(run, f, gt) if same else None   # intermediate faces are not saved
     for k in ("random_background", "vertex_freeze_until", "smooth", "smooth_kappa", "smooth_lambda", "grad_rms_calib",
               "edge_median", "ls_lambda", "ls_lr"):
         out[k] = tr.get(k)
     if disp.max() > 0:
         out["where"] = where_moved(gt, v0, v1, scale, args.texture)
     if args.texture == "patches":
-        out["colour_boundary"] = colour_boundary(gt, v0, v1, f, scale, args.patch_cells)
+        out["colour_boundary"] = colour_boundary(gt, v0, v1, f, scale, args.patch_cells, f1=f1)
     (run / "eval.json").write_text(json.dumps(out, indent=2))
     print(f"[tsplus_mesh_eval] {run}: PSNR {out['PSNR']}; Chamfer {s0['CD']:.3f} -> {s1['CD']:.3f}, NC {s0['NC']:.3f} -> "
           f"{s1['NC']:.3f}, F1@0.01 {s0['F1@0.01']:.3f} -> {s1['F1@0.01']:.3f}; disp mean {out['disp_mean']:.3f} p95 "

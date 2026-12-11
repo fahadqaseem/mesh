@@ -23,6 +23,8 @@
 #   e5, e05   (11 Dec, item 3) E2bg + (e) Laplacian of the normal part of V - V0 (kappa 0.5, 0.05) + fold guard 0.1
 #   e5slow    E2bgslow + the same (e) at kappa 0.5;  e5g60: e5 with the guard from 60 degrees;  e5nf: e5 without it
 #   E2bgfg    E2bg + fold guard only
+#   e5nfF     (11 Dec, second part, item B) e5nf + edge flips every 500 iterations (V fixed); e5nfFt: + in-surface
+#             smoothing kappa_t 0.5 (scripts/tsplus_from_mesh.py --flip_every, --tangent_smooth); e5nfF100: flips every 100
 # MODE=prep   one array task per shape token: (patch shape) the pipeline on the patch photos, MeshFlow start meshes,
 #             scene folders (tsplus_prep.py), Metric3D normals of the train views
 # MODE=run    one array task per (shape, start, variant): train, TS+ render.py + metrics.py on the held-out views,
@@ -131,6 +133,13 @@ run)
     e5slow) FL="$SLOW --smooth normal_lap --smooth_kappa 0.5 --fold_guard 0.1" ;;
     e5g60) FL="--random_background --smooth normal_lap --smooth_kappa 0.5 --fold_guard 0.1 --fold_cos 0.5" ;;
     e5nf) FL="--random_background --smooth normal_lap --smooth_kappa 0.5" ;;
+    # 11 Dec, second part, item B: e5nf + edge flips every 500 iterations (V fixed, faces updated); + weak in-surface
+    # smoothing (tangential umbrella Laplacian, kappa_t 0.5) against slivers
+    e5nfF) FL="--random_background --smooth normal_lap --smooth_kappa 0.5 --flip_every 500" ;;
+    e5nfFt) FL="--random_background --smooth normal_lap --smooth_kappa 0.5 --flip_every 500 --tangent_smooth 0.5" ;;
+    # flips every 100 iterations: in the smoke test (43654893) folds grew from 18 to 815 edges in the first 500
+    # iterations of vertex motion, faster than a pass every 500 removes them
+    e5nfF100) FL="--random_background --smooth normal_lap --smooth_kappa 0.5 --flip_every 100" ;;
     E2bgfg) FL="--random_background --fold_guard 0.1" ;;
     *) echo "unknown variant $E"; exit 1 ;;
   esac

@@ -53,6 +53,15 @@ Variants of the 10 Dec plan (step 2), all in memory as well:
   normal (same winding, so the sign is defined per face), added to the vertex gradient before the optimizer step, with
   lambda_f = g_rms e / kappa_f: a face past the threshold (default 90 degrees, --fold_cos 0) pushes its vertices back
   about 1 / kappa_f times as hard as the typical photometric push. Degenerate start faces are skipped.
+- --flip_every N (plan of 11 Dec, second part, item B; 0 = off): every N iterations once the vertices move, edge flips
+  with the vertices fixed (photo2mesh.mesh.connectivity.flip_repair_rounds: flips that remove folds first, an edge
+  whose two faces overlap along the vertices' own PCA normal axis, then flips that raise the smallest angle of pairs
+  below --flip_quality_below degrees). Only the face list changes (same V, same T, same edge, boundary and
+  non-manifold counts); the umbrella operator of (a)/(c)/(e) is rebuilt on the new edges. Not with --fold_guard (it
+  compares each face with its start). The saved model and tsplus_mesh.npz carry the final faces.
+- --tangent_smooth kappa_t (0 = off): in-surface smoothing, the tangential part of the umbrella Laplacian of V
+  (lambda_t/2 |U V|^2, gradient projected off the normal axis of each vertex: the start normal, then the PCA axis of
+  the last flip pass), lambda_t = g_rms / (kappa_t e) as for (a)/(c)/(e): spreads bunched vertices along the surface.
 - every --curve_every iterations: PSNR and L1 of the held-out (test) views and the training views (white
   background, rendered as render.py renders a saved model: 4x supersampling, solid triangles), mean vertex displacement and faces flipped against the start, into tsplus_run.json "curve"; the
   vertices themselves into <model>/curve_vertices.npz (geometry over iterations: scripts/tsplus_mesh_eval.py).
@@ -107,11 +116,21 @@ def main() -> None:
     parser.add_argument("--ls_lambda", type=float, default=19.0, help="Large Steps lambda in I + lambda L")
     parser.add_argument("--ls_lr", type=float, default=3e-2, help="Large Steps (AdamUniform) initial learning rate")
     parser.add_argument("--curve_every", type=int, default=500)
+    parser.add_argument("--flip_every", type=int, default=0, help="edge flips every N iterations (0 = off), V fixed")
+    parser.add_argument("--flip_quality_below", type=float, default=20.0,
+                        help="quality flips only for face pairs whose smallest angle is below this (degrees)")
+    parser.add_argument("--tangent_smooth", type=float, default=0.0, help="in-surface smoothing kappa_t (0 = off)")
     parser.set_defaults(densify_until_iter=0, start_pruning=1_000_000)
     args = parser.parse_args(sys.argv[1:])
     if args.densify_until_iter > 0 or args.start_pruning < args.iterations:
         sys.exit("Route A keeps the topology: --densify_until_iter must be 0 and --start_pruning >= --iterations")
+    if args.flip_every > 0 and args.fold_guard > 0:
+        sys.exit("--flip_every with --fold_guard is not supported: the guard compares each face with its start")
     move_from = max(1000, args.vertex_freeze_until)                   # first iteration the vertices may move
+    import importlib.util                                             # the module alone, not the photo2mesh package
+    _spec = importlib.util.spec_from_file_location("p2m_connectivity", ROOT / "src" / "photo2mesh" / "mesh" / "connectivity.py")
+    conn = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(conn)
     from utils.general_utils import get_expon_lr_func
 
     init = np.load(args.init_mesh)
@@ -150,9 +169,10 @@ def main() -> None:
         fn0 = face_normals(v0, f)
         STATE.update(U=U, Ut=Ut, edge_median=float((v0[e[:, 0]] - v0[e[:, 1]]).norm(dim=1).median()),
                      fn0=fn0, fold_ok=fn0.norm(dim=1) > 0, g2=[], g2_window=[], smooth_lambda=None,
-                     grad_rms_calib=None, fold_lambda=None, fold_active=[])
-        if args.smooth in ("normal_only", "normal_lap"):
+                     grad_rms_calib=None, fold_lambda=None, fold_active=[], tangent_lambda=None, flip_log=[])
+        if args.smooth in ("normal_only", "normal_lap") or args.tangent_smooth > 0:
             STATE["n0"] = start_normals(v0, f)
+            STATE["n_cur"] = STATE["n0"]
         if args.smooth == "normal_only":                               # V = V0 + t n0, Adam on the scalar t
             t = nn.Parameter(torch.zeros(v0.shape[0], 1, device=v0.device))
             STATE.update(nt=t, nt_opt=torch.optim.Adam([t], lr=0.0, eps=1e-15))
@@ -185,7 +205,8 @@ def main() -> None:
             if move_from - 500 <= it < move_from:
                 STATE["g2"].append(g2)
             lap = args.smooth in ("disp_lap", "umbrella", "normal_lap")
-            if it < move_from or not (lap or args.fold_guard > 0):
+            tan = args.tangent_smooth > 0
+            if it < move_from or not (lap or tan or args.fold_guard > 0):
                 return None
             if STATE["grad_rms_calib"] is None:                       # first moving iteration: calibrate
                 STATE["grad_rms_calib"] = float(np.sqrt(np.mean(STATE["g2"])))
@@ -195,19 +216,30 @@ def main() -> None:
                     print(f"[tsplus_from_mesh] {args.smooth}: g_rms {STATE['grad_rms_calib']:.3e} over "
                           f"{len(STATE['g2'])} iterations, edge {e:.4g}, kappa {args.smooth_kappa}"
                           f" -> lambda {STATE['smooth_lambda']:.4g}")
+                if tan:
+                    STATE["tangent_lambda"] = STATE["grad_rms_calib"] / (args.tangent_smooth * e)
+                    print(f"[tsplus_from_mesh] in-surface smoothing: kappa_t {args.tangent_smooth} -> lambda_t "
+                          f"{STATE['tangent_lambda']:.4g}")
                 if args.fold_guard > 0:                               # applied in vertex_step (no autograd in here)
                     STATE["fold_lambda"] = STATE["grad_rms_calib"] * e / args.fold_guard
                     print(f"[tsplus_from_mesh] fold guard: cos threshold {args.fold_cos}, kappa_f {args.fold_guard}"
                           f" -> lambda_f {STATE['fold_lambda']:.4g}")
-            if not lap:
+            if not (lap or tan):
                 return None
+            out = g
             if args.smooth == "normal_lap":
                 n = STATE["n0"]
                 d = ((model.vertices.detach() - v0) * n).sum(1, keepdim=True) * n
                 h = torch.sparse.mm(STATE["Ut"], torch.sparse.mm(STATE["U"], d))
-                return g + STATE["smooth_lambda"] * (h * n).sum(1, keepdim=True) * n   # sliding stays free
-            d = model.vertices.detach() - (v0 if args.smooth == "disp_lap" else 0)
-            return g + STATE["smooth_lambda"] * torch.sparse.mm(STATE["Ut"], torch.sparse.mm(STATE["U"], d))
+                out = out + STATE["smooth_lambda"] * (h * n).sum(1, keepdim=True) * n   # sliding stays free
+            elif lap:
+                d = model.vertices.detach() - (v0 if args.smooth == "disp_lap" else 0)
+                out = out + STATE["smooth_lambda"] * torch.sparse.mm(STATE["Ut"], torch.sparse.mm(STATE["U"], d))
+            if tan:                                                   # in-surface part of the umbrella Laplacian of V
+                n = STATE["n_cur"]
+                h = torch.sparse.mm(STATE["Ut"], torch.sparse.mm(STATE["U"], model.vertices.detach()))
+                out = out + STATE["tangent_lambda"] * (h - (h * n).sum(1, keepdim=True) * n)
+            return out
         model.vertices.register_hook(hook)
 
     def fold_grad(v: torch.Tensor) -> torch.Tensor:
@@ -254,8 +286,28 @@ def main() -> None:
 
     update_lr = TriangleModel.update_learning_rate
 
+    def flip_pass(model, iteration: int) -> None:
+        """--flip_every: edge flips over the current vertices (fixed); the faces and the umbrella operator change."""
+        t0 = time.time()
+        with torch.no_grad():
+            v = model.vertices.detach().double().cpu().numpy()
+            f = model._triangle_indices.long().cpu().numpy()
+            ax = conn.pca_axes(v)
+            f2, info = conn.flip_repair_rounds(v, f, ax, quality_below=np.deg2rad(args.flip_quality_below))
+            if info["flips"]:
+                ft = torch.tensor(f2, dtype=torch.int32, device="cuda").contiguous()
+                model._triangle_indices = ft
+                _, U, Ut = edge_graph(ft, v.shape[0])
+                STATE.update(U=U, Ut=Ut)
+            if args.tangent_smooth > 0:
+                STATE["n_cur"] = torch.tensor(ax, dtype=torch.float32, device="cuda")
+        STATE["flip_log"].append({"iteration": iteration, "flips": info["flips"], "folds_before": info["folds_before"],
+                                  "folds_after": info["folds_after"], "seconds": time.time() - t0})
+
     def update_lr_freeze(self, iteration):                           # called first in every iteration (train.py:108)
         STATE["iteration"] = iteration
+        if args.flip_every > 0 and iteration >= move_from and iteration % args.flip_every == 0:
+            flip_pass(self, iteration)
         lr = update_lr(self, iteration)
         if iteration < args.vertex_freeze_until:
             for g in self.optimizer.param_groups:
@@ -376,7 +428,10 @@ def main() -> None:
         fn = face_normals(v, STATE["faces0"])
         ok = (fn.norm(dim=1) > 0) & (STATE["fn0"].norm(dim=1) > 0)
         row["disp_mean"] = float((v - STATE["vertices0"]).norm(dim=1).mean())
-        row["flipped_frac"] = float(((fn * STATE["fn0"]).sum(1) < 0)[ok].float().mean())
+        row["flipped_frac"] = float(((fn * STATE["fn0"]).sum(1) < 0)[ok].float().mean()) if args.flip_every == 0 else None
+        vn = v.double().cpu().numpy()
+        row["fold_edge_share_pca"] = conn.edge_folds(vn, scene.triangles._triangle_indices.long().cpu().numpy(),
+                                                     axis_vertex=conn.pca_axes(vn))["fold_edge_share"]
         w = STATE["g2_window"]
         row["grad_rms"] = float(np.sqrt(np.mean(w))) if w else None
         STATE["g2_window"] = []
@@ -412,7 +467,7 @@ def main() -> None:
     faces = m._triangle_indices.to(torch.int32)
     v1 = m.vertices.detach()
     same_faces = bool(faces.shape == STATE["faces0"].shape and torch.equal(faces, STATE["faces0"]))
-    ok = v1.shape[0] == STATE["V0"] and faces.shape[0] == STATE["T0"] and same_faces
+    ok = v1.shape[0] == STATE["V0"] and faces.shape[0] == STATE["T0"] and (same_faces or args.flip_every > 0)
     moved = float((v1 - STATE["vertices0"]).norm(dim=1).max())
     frozen = args.lr_triangles_points_init == 0
     rgb = SH2RGB(m._features_dc.detach()[:, 0, :]).clamp(0, 1)
@@ -445,6 +500,10 @@ def main() -> None:
            "fold_guard": args.fold_guard, "fold_cos": args.fold_cos, "fold_lambda": STATE["fold_lambda"],
            "fold_active_faces_mean": float(np.mean(STATE["fold_active"])) if STATE["fold_active"] else None,
            "fold_active_faces_last": STATE["fold_active"][-1] if STATE["fold_active"] else None,
+           "flip_every": args.flip_every, "flip_quality_below": args.flip_quality_below,
+           "flip_passes": len(STATE["flip_log"]), "flips_total": sum(r["flips"] for r in STATE["flip_log"]),
+           "flip_seconds": sum(r["seconds"] for r in STATE["flip_log"]), "flip_log": STATE["flip_log"],
+           "tangent_smooth": args.tangent_smooth, "tangent_lambda": STATE["tangent_lambda"],
            "curve": STATE["curve"],
            "train_s": train_s, "gpu_peak_allocated_gib": torch.cuda.max_memory_allocated() / 2 ** 30,
            "gpu_peak_reserved_gib": torch.cuda.max_memory_reserved() / 2 ** 30,
