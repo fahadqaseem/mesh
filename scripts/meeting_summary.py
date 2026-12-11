@@ -240,6 +240,9 @@ def shapenet_section() -> list[str]:
                     f"{f(st, 1) if st is not None else PENDING} | "
                     f"{PENDING if cam[p_] is None else ('yes' if cam[p_] <= CAM_OK else '**no**: cameras failed')} |")
     L += ["Cameras sit 3.0 from the object; on set B the mapped VGGT cameras are within 0.05 RMS.", ""] + rows + [""]
+    L += ["Held-out photos: re-rendered in the training photos' draw order and every run scored again (the first ones "
+          "came from another process and showed other materials where faces coincide, e.g. the guitar's headstocks "
+          "black instead of red; `docs/experiments.md`, shapenet_heldout_fix).", ""]
 
     def ok(s_: str, i_: str) -> bool:
         return i_ != "tsdf" or (cam.get(s_) is not None and cam[s_] <= CAM_OK)
@@ -275,6 +278,27 @@ def shapenet_section() -> list[str]:
               f"(same object, procedural texture), on the material boundaries: {f(mean(pairs), 3, sign=True)}"
               + (f" over {len(pairs)} object x start pairs (range {min(pairs):+.3f} to {max(pairs):+.3f})." if pairs else
                  " (control runs pending).")]
+        # GT starts per object: on Thingi a5 / c5 left them as they were (x1.01); the VGGT-camera columns are the same
+        # runs trained with the pipeline's cameras (outputs/routeA_shapenet_vggtcam, objects whose cameras fit)
+        vroot = Path("outputs/routeA_shapenet_vggtcam")
+        L += ["", "GT starts per object (MeshFlow on 4k GT samples), Chamfer after / before; the last two columns are the "
+              "same runs trained with the pipeline's VGGT cameras (no ICP):", "",
+              "| object | GT start: Chamfer x100 | a5 | c5 | E2bg | F1@0.01: start / a5 / c5 | a5, VGGT cameras | "
+              "c5, VGGT cameras |", "|---|---|---|---|---|---|---|---|"]
+        ratio = lambda e: f(e["after"]["CD"] / e["before"]["CD"], 3) if e else PENDING
+        for p_, n_ in zip(picks, names):
+            ev = {v: done[(p_, "gtref", v)] for v in ("a5", "c5", "E2bg")}
+            st = next((e["before"] for e in ev.values() if e), None)
+            f1 = " / ".join([f(st and st.get("F1@0.01"))] + [f(ev[v] and ev[v]["after"].get("F1@0.01")) for v in ("a5", "c5")])
+            fits = cam.get(p_) is not None and cam[p_] <= CAM_OK
+            vg = [ratio(jload(vroot / p_ / f"gtref_{v}" / "eval.json")) if fits else "n/a: cameras failed"
+                  for v in ("a5", "c5")]
+            L.append(f"| {n_} | {f(st and st['CD'])} | {ratio(ev['a5'])} | {ratio(ev['c5'])} | {ratio(ev['E2bg'])} | "
+                     f"{f1} | {vg[0]} | {vg[1]} |")
+    L += ["", "![ShapeNet before / after: TSDF starts of the guitar and the laptop, whose VGGT cameras fit]"
+          "(figures/2026-12-11_routeA_shapenet_before_after_guitar_laptop.jpg)", "",
+          "Full figure with the skateboard and the lamp, whose TSDF starts are not the object (cameras failed): "
+          "[before / after](figures/2026-12-11_routeA_shapenet_before_after.jpg).", ""]
     return L
 
 
