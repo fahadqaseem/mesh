@@ -57,20 +57,21 @@ case $RIG in
   v30) SCROOT=data/scenes_r30; IDS=all ;;
 esac
 
+P=${PTS:-$RIG}   # points run suffix: the rig (default), or e.g. PTS=v24m2 (11 Dec: the v24 rig with TSDF min_views 2)
 shape_vars() {   # $1 = token -> s, SC, HELD, IMG, TEX, RUNP (pipeline run), D (Route A folder)
   local i=$1
   if [[ $i == *+proc ]]; then          # step 3 control: the same ShapeNet object, procedural texture (images_proc)
-    s=${i%+proc}; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s; IMG=images_proc; TEX=procedural; RUNP=${s}_proc_$RIG
+    s=${i%+proc}; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s; IMG=images_proc; TEX=procedural; RUNP=${s}_proc_$P
     D=$OUTROOT/${s}_proc
     return
   fi
   if [[ $i == *_* ]]; then             # a scene name (step 3: shapenet_<synset>_<id>, own materials)
-    s=$i; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s; IMG=images_tex; TEX=original; RUNP=${s}_$RIG; D=$OUTROOT/$s
+    s=$i; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s; IMG=images_tex; TEX=original; RUNP=${s}_$P; D=$OUTROOT/$s
     return
   fi
   s=thingi_${i%p}; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s
-  if [ "${i: -1}" = p ]; then IMG=images_patch; TEX=patches; RUNP=${s}_patch_$RIG; D=$OUTROOT/${s}_patch
-  else IMG=images_tex; TEX=procedural; RUNP=${s}_$RIG; D=$OUTROOT/$s; fi
+  if [ "${i: -1}" = p ]; then IMG=images_patch; TEX=patches; RUNP=${s}_patch_$P; D=$OUTROOT/${s}_patch
+  else IMG=images_tex; TEX=procedural; RUNP=${s}_$P; D=$OUTROOT/$s; fi
 }
 
 CAMFL=""

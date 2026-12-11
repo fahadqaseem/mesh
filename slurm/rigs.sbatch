@@ -13,6 +13,7 @@
 #   <s>_v12  data/scenes_r24, + 17,19,21,23                         (3 rings x 4)
 #   <s>_v24  data/scenes_r24, all 24                                 (3 rings x 8)
 #   <s>_v30  data/scenes_r30, all 30                                 (3 rings x 10)
+#   <s>_v24m2 as v24, with the TSDF default of 11 Dec (min_views 2; v24 ran with 1): a fresh VGGT pass (RIGS=v24m2)
 # Per run: run_points (VGGT timing and GPU peak in points/tsdf.json), align, points_eval, score (ds_report.score_new:
 # 1M points, exact-distance outliers, signed offset), then MeshFlow (seed 0, fp32) on an FPS pick of 4,096 points
 # (<run>k4fps), the Route A start mesh. points/tsdf_mesh.ply is kept for its open boundary (scripts/rig_report.py).
@@ -24,7 +25,7 @@ for v in ${RIGS:-v8 v12 v24 v30}; do
   case $v in
     v8)  SC=data/scenes_r24/$s; IDS="0,2,4,6,9,11,13,15" ;;
     v12) SC=data/scenes_r24/$s; IDS="0,2,4,6,9,11,13,15,17,19,21,23" ;;
-    v24) SC=data/scenes_r24/$s; IDS=all ;;
+    v24|v24m2) SC=data/scenes_r24/$s; IDS=all ;;
     v30) SC=data/scenes_r30/$s; IDS=all ;;
   esac
   r=${s}_$v

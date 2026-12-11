@@ -85,7 +85,8 @@ def drop_small_parts(mesh: trimesh.Trimesh, min_frac: float) -> trimesh.Trimesh:
     return trimesh.util.concatenate(mesh.submesh(keep, only_watertight=False, repair=True, append=False))
 
 
-TSDF_DEFAULTS = {"mv_rel": 0.0, "voxel_frac": 0.005, "trunc_vox": 6.0, "min_views": 1, "min_part": 0.01}
+# min_views 2 since 11 Dec (decisions.md; 1 before: every run up to step 3 of the plan of 10 Dec)
+TSDF_DEFAULTS = {"mv_rel": 0.0, "voxel_frac": 0.005, "trunc_vox": 6.0, "min_views": 2, "min_part": 0.01}
 
 
 def tsdf_points(pred: dict, cfg: dict, tsdf_cfg: dict | None = None, n: int = 200_000):
