@@ -5,8 +5,8 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 ## Next up
 Plan of 11 Dec (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order. Steps 1 and 2 of the plan of 10 Dec are
 done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries below).
-1. [~] **Step 3, ShapeNet:** 50 of 50 runs done (routeA_shapenet entry); controls running (43653653), GT starts
-       with VGGT cameras queued (43653903). On the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 83 of
+1. [~] **Step 3, ShapeNet:** 50 of 50 runs and the 10 controls done (routeA_shapenet entry: colour-edge effect
+       +0.05 from GT starts); GT starts with VGGT cameras queued (43653903). On the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 83 of
        800 candidates (10 categories x 80) eligible; picked guitar, skateboard, laptop, lamp, bench
        (`configs/shapenet_shapes.txt`; MeshFlow training must drop them: `configs/eval_exclusion_shapenet.txt`).
        Submitted 00:39: pipeline 43653647 -> prep 43653648 -> 50 Route A runs (E1, E1bg, c5, a5, E2bg x 2 starts,
@@ -93,14 +93,19 @@ Result: pipeline per object (VGGT cameras vs render cameras, RMS after Sim(3); p
     size bias). F1@0.01 up on 4 of 5 (laptop down 0.80 -> 0.78).
   - VGGT on the procedural-texture photos of the same objects (control prep): cameras fit on all five, skateboard
     0.058 and lamp 0.041 included.
+  - Colour-edge effect of E2bg (edge length on the material boundaries after training, own colours minus the control:
+    same object, procedural texture; controls 43653653, 02:55-03:18, checks in 43653922 / 43653956): GT starts (the
+    same start mesh in both) +0.051 (guitar +0.081, lamp +0.100, laptop +0.109, bench +0.012, skateboard -0.048);
+    TSDF starts (own VGGT runs, different start meshes) +0.069 (guitar +0.105, laptop +0.092, bench +0.011).
 Notes: on real objects the TSDF-start cleaning is stronger than on Thingi (x0.59 / x0.40 vs x0.84 / x0.73), and c5's
   shrinking flips a fifth of those faces: only a5 stays under the 5% rule. From GT starts both refine a little after
   ICP (x0.96, thin parts: guitar and lamp x0.91-0.93), where Thingi got worse (x1.04): with GT cameras; the
   VGGT-camera runs are queued (43653903). E2bg leads on appearance (+7.9 dB on the object) at 44% flips; a5 beats c5
   on the object (+3.2 vs +2.0), c5 beats a5 on the whole image (26.40 vs 25.96). VGGT's camera failures are the plain
   materials, not the shapes.
-Next: controls (43653653) -> colour-edge effect on the GT starts (same start mesh in both); the VGGT-camera GT-start
-  runs -> does the small refinement survive the pipeline's poses?
+  Free vertices move edges onto real material boundaries as well (+0.05 on average, +0.08 to +0.11 on 3 of 5 objects,
+  the patch shape's size), still only at 44% flipped faces.
+Next: the VGGT-camera GT-start runs (43653903) -> does the small refinement survive the pipeline's poses?
 
 ### 2026-12-11  shapenet_heldout_fix (step 3: held-out photos in the training photos' draw order; runs re-scored)
 Goal: ShapeNet's on-object PSNR came out at 12-15 dB (Thingi 23-27). Cause: the held-out photos

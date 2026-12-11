@@ -1,6 +1,6 @@
 # photo2mesh: summary for the meeting of Fri 11 Dec 2026
 
-*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:08 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
+*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:23 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
 
 <!-- interp -->
 - **Rig:** 24 views kept: best F1 (0.66) and NC (0.87), least uncovered surface (16%); it carries more outliers
@@ -25,7 +25,7 @@
   effect (+0.03), but the vertices bunch into slivers (Chamfer x1.28, NC 0.72), so it fails the rule and was not run
   on ShapeNet (section 4).
 - **ShapeNet (step 3), set-up:** 5 objects with their own material colours (guitar, skateboard, laptop, lamp, bench);
-  all 50 runs done, the 10 procedural-texture controls are running. ShapeNet's coincident faces of different
+  all 50 runs and the 10 procedural-texture controls done. ShapeNet's coincident faces of different
   materials needed two fixes: material boundaries from face-index renders matched to the training photos, and
   held-out photos re-rendered in the training photos' draw order (the first ones showed materials no run could see,
   e.g. black headstocks instead of red, and on-object PSNR came out at 12-15 dB; every run re-scored, renders
@@ -37,8 +37,11 @@
   their faces (Thingi 3%) and a5 4%, so on real objects only a5 stays under the 5% rule. From GT starts both improve
   a little even after ICP (a5 x0.96, c5 x0.96; guitar and lamp x0.91-0.93, laptop none), unlike Thingi (x1.04 after
   ICP); this is with GT cameras, and the same runs with VGGT cameras are queued. On the object: a5 +3.2 dB, c5 +2.0,
-  E2bg +7.9 (44% flipped). Colour edges: E2bg puts more edge length on the material boundaries (0.166 -> 0.242), a5
-  and c5 do not (0.162, 0.177); the controls will say how much of E2bg's rise the colours cause.
+  E2bg +7.9 (44% flipped).
+- **ShapeNet, colour edges:** free vertices (E2bg) move edges onto the real material boundaries too: +0.05 edge length
+  on the boundaries over the control from the GT starts (same start mesh; guitar, lamp, laptop +0.08 to +0.11, as
+  large as the patch shape's +0.10; bench +0.01, skateboard -0.05). a5 and c5 show none (0.162 and 0.177 from
+  0.166). As on Thingi, it comes only with free vertices and 44% flipped faces.
 - **For Prof. Zhong:** the MeshFlow training questions; is colour alignment a remeshing step rather than vertex
   motion (every sliding variant degrades the mesh); pose refinement during training for the appearance gain; a5 or
   c5 for real objects (c5 cleans more but flips 19% of faces on ShapeNet's TSDF starts); what the points stage should
@@ -121,7 +124,7 @@ GT starts (no floaters), GT cameras, for reference: Chamfer after / before as is
 
 ## 6. ShapeNet (step 3): own material colours
 
-Objects (the screen's pick, 83 of 800 candidates in 10 categories eligible): guitar (e0d172), skateboard (e7c330), laptop (3e9af2), lamp (4ac2d9), bench (1bace3). Route A runs finished: 50 of 50 (E1, E1bg, E2bg, a5, c5 x 2 starts); control runs (procedural texture, E2bg): 0 of 10.
+Objects (the screen's pick, 83 of 800 candidates in 10 categories eligible): guitar (e0d172), skateboard (e7c330), laptop (3e9af2), lamp (4ac2d9), bench (1bace3). Route A runs finished: 50 of 50 (E1, E1bg, E2bg, a5, c5 x 2 starts); control runs (procedural texture, E2bg): 10 of 10.
 
 Cameras sit 3.0 from the object; on set B the mapped VGGT cameras are within 0.05 RMS.
 
@@ -143,7 +146,7 @@ Held-out photos: re-rendered in the training photos' draw order and every run sc
 | (a) Laplacian of V - V0, kappa 0.5 (8) | 20.77 | +3.16 | 25.96 | 0.589 | 0.937 | 2.1 | 0.166 / 0.162 |
 | (c) umbrella Laplacian of V, kappa 0.5 (8) | 19.57 | +1.97 | 26.40 | 0.402 | 0.939 | 9.4 | 0.166 / 0.177 |
 
-Colour-edge effect of free vertices (E2bg) on real material colours: edge length on the material boundaries after training, own colours minus the control (same object, procedural texture). GT starts (the same start mesh in both): pending (control runs). TSDF starts (each from its own VGGT run, so the start meshes differ): pending (control runs).
+Colour-edge effect of free vertices (E2bg) on real material colours: edge length on the material boundaries after training, own colours minus the control (same object, procedural texture). GT starts (the same start mesh in both): +0.051 over 5 objects (range -0.048 to +0.109). TSDF starts (each from its own VGGT run, so the start meshes differ): +0.069 over 3 objects (range +0.011 to +0.105).
 
 GT starts per object (MeshFlow on 4k GT samples): Chamfer after / before, raw and after a Sim(3) ICP of each mesh onto the GT (`scripts/icp_chamfer.py`: what survives it is shape change, not frame or size). The last two columns are the same runs trained with the pipeline's VGGT cameras.
 
