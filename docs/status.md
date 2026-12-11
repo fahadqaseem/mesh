@@ -1,34 +1,35 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 03:15 (overnight block; jobs running).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 03:50 (overnight block; jobs running).
 Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
-(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1796976560-a7ad), built from
+(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1796977448-be26), built from
 `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
 
-## Now (11 Dec, 03:15): plan of 11 Dec (`docs/decisions.md`)
+## Now (11 Dec, 03:50): plan of 11 Dec (`docs/decisions.md`)
 
 Job ids and outputs: `docs/experiments.md` -> Next up.
 
-1. **Step 3, ShapeNet: 50 of 50 runs done** (routeA_shapenet entry; `docs/results/2026-12-11_routeA_shapenet.md`).
-   - The held-out photos were wrong: rendered by another process, they showed other materials where faces coincide
-     (black headstocks instead of red). Re-rendered in the training photos' draw order, every run re-scored
-     (shapenet_heldout_fix entry); on-object PSNR had come out at 12-15 dB.
+1. **Step 3, ShapeNet: 50 of 50 runs and the 10 controls done** (routeA_shapenet entry;
+   `docs/results/2026-12-11_routeA_shapenet.md`).
    - TSDF starts (guitar, laptop, bench): Chamfer a5 x0.59 (4% flipped), c5 x0.40 (19% flipped), E2bg x0.31 (41%):
      on real objects only a5 stays under the 5% rule.
    - GT starts after Sim(3) ICP: a5 x0.96, c5 x0.96 (guitar and lamp x0.91-0.93, laptop none): a small refinement
-     Thingi did not show, with GT cameras. The same runs with VGGT cameras are queued (43653903, 9 runs).
+     Thingi did not show, with GT cameras. The same runs with VGGT cameras are training (43653903, 9 runs; report
+     job 43653975 follows).
    - On the object: E2bg +7.9 dB, a5 +3.2, c5 +2.0 over frozen.
+   - Colour edges: E2bg moves edges onto the real material boundaries too, +0.05 over the procedural-texture control
+     from the GT starts (same start mesh; guitar, lamp, laptop +0.08 to +0.11); a5 and c5 none.
    - VGGT's cameras fail on the plain skateboard and lamp (RMS 2.7 / 2.0) and work on the same objects with a
      procedural texture (0.06 / 0.04).
-   - Controls (procedural texture, E2bg, 10 runs) running: 43653653 -> the colour-edge effect.
 2. **Fair-camera check: done.** TSDF-start gains hold with VGGT cameras (after ICP identical); the appearance gain
    mostly does not (+1.97 -> +0.58 dB on the object for a5).
 3. **(e) normal-part smoothing: done, no clean pass;** not run on ShapeNet.
-4. **TSDF min_views 2 / 3:** 3 of 12 shapes done; the rest runs after the controls (nice 50: behind our step 3
-   jobs, ahead of the other users' queue).
+4. **TSDF min_views 2 / 3: done** (tsdf_minviews entry). min_views 2: outliers 21% -> 8%, points Chamfer 5.43 ->
+   4.54, MeshFlow start 6.09 -> 4.86, uncovered 15.5% -> 18.5%. min_views 3 loses more surface for a worse
+   MeshFlow start. Proposed for the next round: min_views 2 (question below).
 5. **Clean-up before export: done.** Only detached floaters go: a5 + clean-up 27.02 vs c5 27.89 dB held-out.
-6. **Meeting summary:** republished 03:09 with step 3's results. To add: the controls' colour-edge effect, the
-   VGGT-camera GT starts, item 4. Due 11 am.
+6. **Meeting summary:** republished 03:24 (controls); regenerated with item 4. To add: the VGGT-camera GT starts.
+   Due 11 am.
 
 ## What works
 
@@ -53,11 +54,10 @@ Job ids and outputs: `docs/experiments.md` -> Next up.
 
 ## Next 3 steps
 
-1. Controls land -> `colour_boundary_check.py` on the E2bg runs and their `_proc` controls (the GT-start pairs share
-   the start mesh; the TSDF pairs come from different VGGT runs) -> summary.
-2. Item 4 -> `scripts/tsdf_minviews_report.py`; VGGT-camera GT starts -> `scripts/icp_chamfer.py` and
-   `scripts/camera_check_report.py --start gtref`.
-3. Republish the meeting page with the final numbers by 11 am.
+1. VGGT-camera GT starts land -> report job 43653975 (`scripts/icp_chamfer.py`, `scripts/camera_check_report.py
+   --start gtref`) -> does the small refinement of good starts survive the pipeline's poses? -> geometry claim.
+2. Republish the meeting page with the final numbers by 11 am.
+3. Clear the scratch in `outputs/tmp/`.
 
 ## Open questions
 
@@ -66,10 +66,15 @@ Job ids and outputs: `docs/experiments.md` -> Next up.
   pose refinement during training (the appearance gain needs exact cameras); a5 or c5 for real objects (c5 flips 19%
   of faces on ShapeNet's TSDF starts); what the points stage should do for objects with plain materials (VGGT's
   cameras fail on the plain skateboard and lamp and work once a texture is painted on).
-- **For Fahad:** a5 as the default from now on? (c5 cleans more but fails the flip rule on ShapeNet; you asked to
-  keep both through step 3.) Widen the geometry claim to "cleaning, and a small refinement of good starts"? Only if
-  the VGGT-camera GT-start runs keep it (pending). min_views 2 or 3 for the next round (item 4, pending). e5 on
-  ShapeNet anyway, for the colour effect on real materials (not run: the plan's condition is not met)?
+- **For Fahad:**
+  - min_views 2 for the next round? (Proposed: outliers 21% -> 8%, MeshFlow start Chamfer 6.09 -> 4.86, for 3 points
+    of uncovered surface. Expected side effect: Route A's cleaning gain on TSDF starts shrinks, since min_views 2
+    removes floaters before MeshFlow.)
+  - a5 as the default variant from now on? (c5 cleans more but fails the flip rule on ShapeNet; you asked to keep
+    both through step 3.)
+  - Widen the geometry claim to "cleaning, and a small refinement of good starts"? Only if the VGGT-camera GT-start
+    runs keep it (pending).
+  - e5 on ShapeNet anyway, for the colour effect on real materials? (Not run: the plan's condition is not met.)
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
