@@ -6,12 +6,17 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 Plan of 11 Dec, second part (Fahad, 08:15, after the meeting page; `docs/decisions.md`, 2026-12-11), in order:
 A. [x] **a5 is the main Route A variant** (c5 won on Thingi by collapsing floaters; 19% flipped on ShapeNet's TSDF
        starts vs 4% for a5): recorded in decisions.md.
-B. [ ] **Cheap test of updating the connectivity** (Prof. Zhong, 7 Dec): e5nf's final vertices on the colour-patch
-       shape and its control, both starts, V fixed, connectivity repaired (edge flips; the same vertices
-       re-triangulated on the surface). Flipped faces, area / start, AR >= 10, Chamfer, NC, held-out PSNR and the
-       colour-boundary effect before and after. If it works: edge flips every 500 iterations during training (V fixed,
-       faces updated), with a weak in-surface smoothing if slivers remain. On the meeting page if done before 1 pm.
-C. [ ] **TSDF min_views 2 as the default**, then rerun the 24-view points and Route A's TSDF starts with it (after B).
+B. [x] **Cheap test of updating the connectivity** (Prof. Zhong, 7 Dec): done, it does not work in either form
+       (connectivity_repair and connectivity_flips_training entries; `docs/results/2026-12-11_connectivity_repair.md`).
+       Repair of e5nf's final mesh with V fixed: edge flips leave folds on 18% of faces, ball pivoting leaves holes
+       (area x0.46). Edge flips during training (every 500, and every 100 as an extra) halve the folds but no more
+       (17% of faces); with in-surface smoothing the colour effect goes too. The effect sits in the vertex positions.
+C. [ ] **TSDF min_views 2 as the default** (done: `configs/default.yaml`, `fusion.py`), then rerun the 24-view points
+       and Route A's TSDF starts with it: running (10:08). Points: `RIGS=v24m2 slurm/rigs.sbatch` (43654989, the 12 set
+       B shapes -> outputs/<s>_v24m2); Route A prep 43654990 (PTS=v24m2, OUTROOT outputs/routeA2_m2; the patch shape's
+       pipeline runs inside the prep) -> E1bg, a5, c5 on the TSDF starts of the 4 Route A shapes (12 runs, queue
+       43654994, `outputs/routeA2_m2_queue_1211_1008`). Then: points table v24 vs v24m2, Route A table against
+       step 2's TSDF-start rows.
 
 Plan of 11 Dec, first part (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order: all done. Steps 1 and 2 of the plan of 10 Dec are
 done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries below).
@@ -77,6 +82,43 @@ Next:
 
 ## Runs
 
+### 2026-12-11  connectivity_flips_training (item B, second half: edge flips during training, V fixed at each pass)
+Goal: the repair after the fact fails because e5nf's vertices move too far (entry below), so flip edges during
+  training, before they get that far, with a weak in-surface smoothing if slivers remain. The plan made this step
+  conditional on the repair working, which it did not; I ran it anyway as a cheap check of whether flips must come
+  before the motion (12 runs, 17 minutes). Flips every 100 iterations (e5nfF100) is my addition: e5nf's curve and the
+  smoke test put the folds in the first 500 iterations of motion.
+Input: thingi_105924, patch photos and the procedural control, both starts (outputs/routeA2's start meshes and scene
+  folders, linked), 30k iterations.
+Config: `slurm/routeA2.sbatch` variants on e5nf (`--random_background --smooth normal_lap --smooth_kappa 0.5`, no
+  guard): e5nfF `--flip_every 500`, e5nfF100 `--flip_every 100`, e5nfFt `--flip_every 500 --tangent_smooth 0.5`
+  (`scripts/tsplus_from_mesh.py`). A flip pass runs `flip_repair_rounds` on the CPU along the vertices' own PCA axes
+  (quality flips only below 20 degrees) and swaps the face list in place; in-surface smoothing = the tangential part
+  of the uniform Laplacian, weight g_rms / (kappa_t e). Smoke test 43654893 (e5nfFt, 1,600 iterations); runs: queue
+  43654896 (OUTROOT outputs/routeA2_flip, 09:47-10:04; training 14-16 min per run, flip passes 1.1-1.4 min in all at
+  every 500, 4.7-5.4 min at every 100); scored by 43654899 into the same report; figure 43654988
+  (`scripts/connectivity_figure.py` -> `docs/results/figures/2026-12-11_connectivity_folds.png`).
+Result (means of the 2 control runs; faces on >= 2 folds stands in for flipped, since new faces have no start
+  orientation; Chamfer after / start):
+  | mesh | faces on >= 2 folds | fold edges | area / start | AR >= 10 | Chamfer | NC | F1@0.01 | held-out PSNR | on object | colour effect TSDF / GT |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | e5nf (no flips) | 44.0% | 56.8% | 5.86 | 33.1% | 0.871 | 0.904 | 0.787 | 29.36 | 25.95 | +0.087 / +0.090 |
+  | flips every 500 | 17.1% | 35.1% | 8.13 | 17.3% | 0.938 | 0.859 | 0.720 | 27.04 | 25.32 | +0.060 / +0.066 |
+  | flips every 100 | 16.8% | 34.5% | 8.71 | 16.6% | 0.956 | 0.847 | 0.689 | 27.08 | 25.20 | +0.061 / +0.057 |
+  | every 500 + in-surface smoothing | 10.9% | 22.4% | 1.41 | 5.3% | 1.391 | 0.817 | 0.549 | 23.41 | 23.29 | +0.005 / +0.010 |
+  | a5 (main) | 0.8% | 4.0% | 1.07 | 1.8% | 0.947 | 0.910 | 0.583 | 26.42 | 25.67 | +0.000 / -0.000 |
+  - Folds over training (vertices' own axis): with flips every 100, 0.2-2.2% of interior edges at iteration 1,000,
+    36-40% at 1,100 before that pass, 19-21% after it (vertices move from 1,000); every 500: 55-58% -> 29-30% at 1,500. From about 2,000 on,
+    27-31% whatever the interval; the last passes remove under 1.5 points. 54-67k flips per run at every 500,
+    123-133k at every 100.
+Takeaway: flips during training halve the folds and no more: the tangling happens in the first 100 iterations of
+  vertex motion and comes back after every pass, and five times as many passes change nothing. In-surface smoothing
+  removes more folds and the area blow-up but also the colour effect, at Chamfer x1.39. With the entry below: the
+  colour alignment lives in e5nf's vertex positions, and those positions are not a usable vertex set for any
+  triangulation tried (flips stall, ball pivoting leaves holes; ball pivoting passes the letter of step 2's rule, an
+  open question in status.md). Item B does not work in either form; nothing goes to ShapeNet. Points to remeshing
+  with the found colour boundaries as constraints (question for Prof. Zhong).
+
 ### 2026-12-11  connectivity_repair (plan of 11 Dec, second part, item B: update the connectivity, V fixed)
 Goal: Prof. Zhong's "update the connectivity" (7 Dec), cheap test first: e5nf puts the surface in the right place
   (Chamfer x0.87, F1 0.79) and keeps the colour effect (+0.09), only its connectivity breaks (44% flipped, area x5.9):
@@ -107,7 +149,8 @@ Notes: the colour alignment is carried by the vertex positions: every face list 
   neighbour already leaves 3 folds in the unit test); and e5nf bunches them (nearest-neighbour distance median 0.24-0.36
   edge lengths, start 0.70-0.74; gaps up to 2.1-2.75), so a fresh triangulation leaves holes. Verdict for the
   condition "if it works": no, not after the fact.
-Next: flips during training (V fixed at each pass) before the vertices get that far: runs below.
+Next: flips during training (V fixed at each pass) before the vertices get that far: connectivity_flips_training
+  entry above.
 
 ### 2026-12-11  camera_check_shapenet (step 3 follow-up to item 2: ShapeNet GT starts with the pipeline's VGGT cameras)
 Goal: the ShapeNet GT starts improved a little even after ICP (a5 / c5 x0.96 over 5 objects) with GT cameras, which

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -216,6 +217,10 @@ def write_report(out: Path, R: dict, effect: dict, effect_nf: dict) -> None:
     for s in STARTS:
         L.append(f"| {s} | " + " | ".join(
             f"{effect[s][k]:+.3f} / {effect_nf[s][k]:+.3f}" if k in effect[s] else "-" for k in ROWS) + " |")
+    if out.exists():                                   # a hand-written reading (<!-- interp --> block) survives a rerun
+        keep = re.search(r"<!-- interp -->.*?<!-- /interp -->", out.read_text(), re.S)
+        if keep:
+            L[4:4] = [keep.group(0), ""]
     out.write_text("\n".join(L) + "\n")
     print(f"[connectivity_repair_eval] wrote {out}")
 

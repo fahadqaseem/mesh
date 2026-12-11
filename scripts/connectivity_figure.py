@@ -58,12 +58,16 @@ def main() -> None:
         x, y = cs[0][0][:n], 100 * np.mean([c[1][:n] for c in cs], axis=0)
         ax.plot(x, y, color=col, lw=2, label=label, solid_capstyle="round")
         ends.append((y[-1], x[-1], label, col))
-    for yv, xv, label, col in ends:                                   # direct labels at the line ends, values in ink
-        ax.annotate(f"{yv:.1f}%", (xv, yv), xytext=(6, 0), textcoords="offset points", va="center", fontsize=9,
+    ymax = max(e[0] for e in ends)
+    gap, placed = 0.045 * ymax, []                                    # direct labels at the line ends, kept apart
+    for yv, xv, label, col in sorted(ends):
+        yl = max(yv, placed[-1] + gap) if placed else yv
+        placed.append(yl)
+        ax.annotate(f"{yv:.1f}%", (xv, yv), xytext=(xv + 250, yl), textcoords="data", va="center", fontsize=9,
                     color="#191919")
     ax.set_xlabel("training iteration")
-    ax.set_ylabel("fold edges, % of interior edges")
-    ax.set_title("Folds during training (procedural-texture runs of thingi_105924, mean of the two starts)", fontsize=11,
+    ax.set_ylabel("fold edges, % of interior edges\n(along the vertices' own normal axis)")
+    ax.set_title("Folds during training: thingi_105924, procedural texture, mean of the two starts", fontsize=11,
                  loc="left")
     ax.grid(axis="y", color="#e6e6e6", lw=0.8)
     for sp in ("top", "right"):
