@@ -1,11 +1,15 @@
 # photo2mesh: summary for the meeting of Fri 11 Dec 2026
 
-*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:23 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
+*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:45 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
 
 <!-- interp -->
 - **Rig:** 24 views kept: best F1 (0.66) and NC (0.87), least uncovered surface (16%); it carries more outliers
-  (21%), which the MeshFlow start inherits (Chamfer 6.0 vs 5.4 at 8 / 12 views). TSDF min_views 2 / 3 (item 4) is
-  for the next round: pending.
+  (21%), which the MeshFlow start inherits (Chamfer 6.0 vs 5.4 at 8 / 12 views).
+- **TSDF min_views (item 4, for the next round):** fusing the same depth maps with min_views 2 removes most of them:
+  outliers 21% -> 8%, points Chamfer 5.43 -> 4.54, MeshFlow start Chamfer 6.09 -> 4.86 (better on 10 of 12 shapes),
+  for 3 points more uncovered surface (15.5% -> 18.5%). min_views 3 cuts more outliers (5%) but loses more surface
+  (21.5%) and gives a worse MeshFlow start (5.04). Proposed: 24 views + min_views 2, which beats every rig of step 1
+  except on coverage. Step 3 kept min_views 1.
 - **Route A, step 2:** c5 is the best by the rule fixed before the runs, a5 a close second. On the object: a5 27.16 dB
   (+2.29 over frozen), c5 26.89 (+2.02), E2bg 27.14 (+2.27) but with 44% flipped faces. Chamfer after / before:
   TSDF starts a5 x0.84, c5 x0.73; GT starts x1.01 both.
@@ -59,7 +63,9 @@ Mean ± SD over the shapes. Outliers: points further than 0.02 from the GT surfa
 | 12 views (12) | 4.83 ± 1.94 | 0.644 ± 0.221 | 0.859 ± 0.034 | 15.0 ± 11.6 | 19.3 ± 13.8 | 12.7 ± 9.0 | 5.42 ± 2.12 |
 | **24 views (kept)** (12) | 5.39 ± 1.97 | 0.662 ± 0.183 | 0.871 ± 0.033 | 21.3 ± 10.3 | 15.5 ± 12.3 | 10.1 ± 7.7 | 6.03 ± 2.19 |
 | 30 views (12) | 6.06 ± 2.24 | 0.562 ± 0.193 | 0.858 ± 0.039 | 27.1 ± 13.7 | 17.7 ± 15.2 | 10.1 ± 7.5 | 7.02 ± 2.84 |
-| 24 views, TSDF min_views 2 and 3 (item 4) | pending | | | | | | |
+| 24 views, new VGGT pass, TSDF min_views 1 (as step 1) (12) | 5.43 ± 1.97 | 0.658 ± 0.185 | 0.870 ± 0.032 | 21.3 ± 10.3 | 15.5 ± 12.3 | 10.1 ± 7.7 | 6.09 ± 2.29 |
+| 24 views, new VGGT pass, TSDF min_views 2 (12) | 4.54 ± 1.77 | 0.711 ± 0.200 | 0.891 ± 0.031 | 8.2 ± 7.8 | 18.5 ± 12.0 | 10.1 ± 7.7 | 4.86 ± 1.72 |
+| 24 views, new VGGT pass, TSDF min_views 3 (12) | 4.67 ± 1.83 | 0.711 ± 0.199 | 0.898 ± 0.031 | 5.2 ± 7.0 | 21.5 ± 10.9 | 10.1 ± 7.7 | 5.04 ± 1.86 |
 
 ## 2. Route A variants (step 2): Triangle Splatting+ from the MeshFlow mesh, faces fixed
 

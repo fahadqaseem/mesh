@@ -23,8 +23,9 @@ done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries belo
 3. [x] **(e) normal-part smoothing with a fold guard:** done (entry below). The guard stops flips (0.0-0.1%), but
        the runs that keep a colour effect (e5: a third of E2bg's) fail the geometry rule (Chamfer x1.22-1.30, NC
        0.72); e5slow is valid with no effect left. Not run on ShapeNet.
-4. [~] **TSDF min_views 2 and 3 at 24 views**, for the next round only (step 3 keeps min_views 1): 43653614, 12 shapes,
-       one VGGT pass per shape (step 1 kept no depth maps) -> `scripts/tsdf_minviews_report.py`.
+4. [x] **TSDF min_views 2 and 3 at 24 views**, for the next round only (step 3 keeps min_views 1): done
+       (tsdf_minviews entry). min_views 2: outliers 21% -> 8%, points Chamfer 5.43 -> 4.54, MeshFlow start 6.09 ->
+       4.86, uncovered 15.5% -> 18.5%; min_views 3 loses more surface for a worse MeshFlow start. Proposed: 2.
 5. [x] **Clean-up before export:** done (cleanup entry). Only detached floaters go (105924, 77949 TSDF starts):
        a5 + clean-up held-out 27.02 vs c5 27.89, Chamfer x0.83 vs x0.73; on 77949 the floaters are attached and
        only c5 removes them.
@@ -65,6 +66,30 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  tsdf_minviews (plan of 11 Dec, item 4: TSDF min_views 2 and 3 at 24 views, for the next round)
+Goal: does requiring 2 or 3 depth maps per surface voxel remove the 24-view rig's outliers (21%) without losing much
+  surface, and what does it do to the MeshFlow start mesh? Step 3 keeps min_views 1 (plan: not mid-run).
+Input: the 12 set B shapes, 24 views (step 1's rig), Grid renders.
+Config: `slurm/tsdf_minviews.sbatch` (array 43653614, 12 tasks of 6-10 min, 00:35-03:41, behind step 3 on purpose):
+  VGGT once per shape with `--keep-raw` (step 1 kept no depth maps); min_views 1 / 2 / 3 fused from that same pass
+  (`tsdf.min_views`, Open3D weight threshold k - 0.5); points vs GT (protocol v1) and MeshFlow on each cloud.
+  `scripts/tsdf_minviews_report.py` (run inside 43653988) -> `docs/results/2026-12-11_tsdf_minviews.md`,
+  `outputs/tsdf_minviews.json`.
+Result (mean over 12; min_views 1 / 2 / 3):
+  - points Chamfer x100 5.43 / 4.54 / 4.67 (better than 1 on 9 / 9 of 12); F1@0.01 0.658 / 0.711 / 0.711; NC
+    0.870 / 0.891 / 0.898.
+  - outliers > 0.02: 21.3% / 8.2% / 5.2%; GT surface uncovered @0.02: 15.5% / 18.5% / 21.5% (GT seen by no view
+    10.1%, by fewer than 2 views 13.7%, by fewer than 3 views 16.6%).
+  - MeshFlow start: Chamfer 6.09 / 4.86 / 5.04 (better on 10 / 7 of 12), F1@0.01 0.518 / 0.577 / 0.575, open
+    boundary 16.9 / 8.0 / 5.6 object sizes.
+  - Reproduction: min_views 1 vs step 1's v24 (two VGGT passes): 6 of 12 identical, the other 6 within 0.16.
+Notes: min_views 2 takes most of the outliers for 3 points of surface (about the 3.6% of the GT that only one view
+  sees); min_views 3 removes more but its MeshFlow start is worse than at 2, winning only on the floater-heavy shapes
+  (94668, 77949). With min_views 2 the 24-view rig beats every rig of step 1 except on coverage. 103356 keeps 24%
+  outliers at every setting (agreed on by 3+ depth maps: a consistent depth error). One MeshFlow sample per setting.
+Next: min_views 2 for the next round (proposed; Fahad decides: status.md). Route A's cleaning gain on TSDF starts
+  should shrink with it (expected, not measured).
 
 ### 2026-12-11  routeA_shapenet (step 3: Route A on 5 ShapeNet objects with their own material colours)
 Goal: step 2's variants on real objects with real (material) colours: does the TSDF-start cleaning carry over, which
