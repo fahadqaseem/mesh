@@ -1,6 +1,6 @@
 # photo2mesh: summary for the meeting of Fri 11 Dec 2026
 
-*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:54 from the run outputs; section 7 (item B of the second plan of 11 Dec) added by hand at 10:20; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
+*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:54 from the run outputs; sections 7 and 8 (items B and C of the second plan of 11 Dec) added by hand at 10:20 and 10:55; since this morning a5 is the main Route A variant and min_views 2 the TSDF default (Fahad); "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
 
 <!-- interp -->
 - **Rig:** 24 views kept: best F1 (0.66) and NC (0.87), least uncovered surface (16%); it carries more outliers
@@ -10,6 +10,11 @@
   for 3 points more uncovered surface (15.5% -> 18.5%). min_views 3 cuts more outliers (5%) but loses more surface
   (21.5%) and gives a worse MeshFlow start (5.04). Proposed: 24 views + min_views 2, which beats every rig of step 1
   except on coverage. Step 3 kept min_views 1.
+- **min_views 2, now the default (item C of the second plan of 11 Dec):** the rerun on the 12 shapes gives item 4's
+  numbers again (MeshFlow start Chamfer 6.03 -> 4.85). From the new TSDF starts the start alone matches c5's old
+  result (Chamfer 4.13 vs 4.14); a5 still improves it (x0.89, was x0.84; 0.5% flipped) while c5's extra cleaning is
+  gone (x0.92, was x0.73). a5 now leads c5 on Chamfer (3.71 vs 3.82) and on the object (27.23 vs 26.99 dB; c5 keeps
+  a higher whole-image PSNR from the background). What Route A adds to these starts is denoising (section 8).
 - **Route A, step 2:** c5 is the best by the rule fixed before the runs, a5 a close second. On the object: a5 27.16 dB
   (+2.29 over frozen), c5 26.89 (+2.02), E2bg 27.14 (+2.27) but with 44% flipped faces. Chamfer after / before:
   TSDF starts a5 x0.84, c5 x0.73; GT starts x1.01 both.
@@ -218,3 +223,39 @@ start orientation (fold = an interior edge whose two faces overlap, seen along t
   and those positions are not a usable vertex set for any triangulation tried. A case for treating colour alignment
   as a remeshing step (resample the surface with the colour boundaries the vertices found as constraints) rather
   than vertex motion plus connectivity updates.
+
+## 8. min_views 2 as the TSDF default (item C of the second plan of 11 Dec): points and Route A's TSDF starts again
+
+min_views 2 is the TSDF default since this morning. The 24-view points of the 12 set B shapes and Route A's TSDF
+starts (E1bg, a5, c5; GT cameras, as step 2) were rerun with it. Report: `docs/results/2026-12-11_minviews2_rerun.md`.
+
+Points, mean of the 12 set B shapes (identical to item 4's min_views 2 runs on the 10 shapes that ran on the same GPU
+type):
+
+| measure | min_views 1 (step 1) | min_views 2 (default now) | shapes better with min_views 2 |
+|---|---|---|---|
+| points Chamfer x100 | 5.39 | 4.54 | 9 of 12 |
+| points F1@0.01 | 0.662 | 0.715 | 11 of 12 |
+| points NC | 0.871 | 0.891 | 12 of 12 |
+| outliers > 0.02 (%) | 21.3 | 8.3 | 11 of 12 |
+| GT surface uncovered (%) | 15.5 | 18.4 | 1 of 12 |
+| MeshFlow start: Chamfer x100 | 6.03 | 4.85 | 10 of 12 |
+| MeshFlow start: F1@0.01 | 0.490 | 0.581 | 9 of 12 |
+
+Route A from the TSDF starts, mean of the 3 procedural-texture shapes (min_views 1 -> min_views 2):
+
+| variant | start Chamfer x100 | Chamfer after x100 | after / start | flipped % | held-out PSNR | PSNR on the object |
+|---|---|---|---|---|---|---|
+| E1bg (frozen) | 6.04 -> 4.13 | 6.04 -> 4.13 | 1.000 -> 1.000 | 0.0 -> 0.0 | 19.53 -> 22.82 | 24.90 -> 24.77 |
+| a5 (main) | 6.04 -> 4.13 | 5.03 -> 3.71 | 0.843 -> 0.893 | 0.9 -> 0.5 | 23.60 -> 28.02 | 26.87 -> 27.23 |
+| c5 | 6.04 -> 4.13 | 4.14 -> 3.82 | 0.731 -> 0.915 | 6.0 -> 3.0 | 26.36 -> 29.19 | 26.73 -> 26.99 |
+
+- **The new start alone is as good as c5's result from the old start** (Chamfer 4.13 vs 4.14). On 77949 the
+  attached floaters that only c5 removed are gone before MeshFlow (start 8.19 -> 3.01; c5's old result 3.85).
+- **a5 still improves the cleaner starts** (x0.89; F1@0.01 up on every shape: 0.46 -> 0.54, 0.57 -> 0.69, 0.84 ->
+  0.89; 0.5% flipped), while **c5's extra cleaning is gone** (x0.92). a5 now leads c5 on Chamfer (3 of the 4 runs
+  with the patch shape) and on the object (4 of 4). c5 keeps the higher whole-image held-out PSNR (29.19 vs 28.02),
+  so step 2's rule alone would still pick it; with a5 ahead on the object, that lead is in the background pixels.
+- **Reading:** min_views 2 now does before MeshFlow most of what c5's shrinking did after it. What Route A adds to
+  these starts, about 11% of the Chamfer for a5, is denoising of the surface, not floater removal. Not rerun:
+  ShapeNet's TSDF starts (c5 flipped 19% there) and the VGGT-camera variant.

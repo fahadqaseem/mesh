@@ -11,12 +11,12 @@ B. [x] **Cheap test of updating the connectivity** (Prof. Zhong, 7 Dec): done, i
        Repair of e5nf's final mesh with V fixed: edge flips leave folds on 18% of faces, ball pivoting leaves holes
        (area x0.46). Edge flips during training (every 500, and every 100 as an extra) halve the folds but no more
        (17% of faces); with in-surface smoothing the colour effect goes too. The effect sits in the vertex positions.
-C. [ ] **TSDF min_views 2 as the default** (done: `configs/default.yaml`, `fusion.py`), then rerun the 24-view points
-       and Route A's TSDF starts with it: running (10:08). Points: `RIGS=v24m2 slurm/rigs.sbatch` (43654989, the 12 set
-       B shapes -> outputs/<s>_v24m2); Route A prep 43654990 (PTS=v24m2, OUTROOT outputs/routeA2_m2; the patch shape's
-       pipeline runs inside the prep) -> E1bg, a5, c5 on the TSDF starts of the 4 Route A shapes (12 runs, queue
-       43654994, `outputs/routeA2_m2_queue_1211_1008`). Then: points table v24 vs v24m2, Route A table against
-       step 2's TSDF-start rows.
+C. [x] **TSDF min_views 2 as the default**, then the 24-view points and Route A's TSDF starts again: done
+       (minviews2_rerun entry, `docs/results/2026-12-11_minviews2_rerun.md`). Points reproduce item 4 (Chamfer 5.39
+       -> 4.54, MeshFlow start 6.03 -> 4.85). From the new TSDF starts a5 still improves the mesh (x0.89, was x0.84)
+       while c5's extra cleaning is gone (x0.92, was x0.73): a5 now leads on Chamfer (3.71 vs 3.82) and on the object.
+
+All three items of the second part are done. Open: the questions in status.md.
 
 Plan of 11 Dec, first part (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order: all done. Steps 1 and 2 of the plan of 10 Dec are
 done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries below).
@@ -81,6 +81,41 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  minviews2_rerun (plan of 11 Dec, second part, item C: TSDF min_views 2 as the default)
+Goal: min_views 2 is approved as the TSDF default (24 views + min_views 2 beat 12 views on every column); rerun the
+  24-view points and Route A's TSDF starts with it: how much of Route A's cleaning is left once the floaters are
+  removed before MeshFlow?
+Input: the 12 set B shapes (`configs/step5_shapes.txt`), 24 views (`data/scenes_r24`); Route A on thingi 105924,
+  697228, 77949 (procedural texture) and 105924 with colour patches, TSDF start only (the GT starts do not depend on
+  min_views), GT cameras, 8 held-out views, 30k iterations, as step 2.
+Config: `configs/default.yaml` points.tsdf.min_views 2 and `fusion.py` TSDF_DEFAULTS (commit c0f73aa). Points:
+  `RIGS=v24m2 slurm/rigs.sbatch` (43654989, 10:08-10:22; outputs/<s>_v24m2, MeshFlow start <s>_v24m2k4fps). Route A:
+  `slurm/routeA2.sbatch` with PTS=v24m2, OUTROOT=outputs/routeA2_m2, NORMALS_FROM=outputs/routeA2; prep 43654990 (the
+  patch shape's pipeline runs inside it), E1bg, a5, c5 through queue 43654994 (10:25-10:39); report 43655259:
+  `scripts/minviews2_report.py` -> `docs/results/2026-12-11_minviews2_rerun.md`, `outputs/minviews2_rerun.json`.
+Result:
+  - Points, mean of 12 (min_views 1 -> 2): Chamfer 5.39 -> 4.54 (better on 9 of 12), F1@0.01 0.662 -> 0.715 (11), NC
+    0.871 -> 0.891 (12), outliers 21.3 -> 8.3% (11), uncovered 15.5 -> 18.4% (worse on 11); MeshFlow start Chamfer
+    6.03 -> 4.85 (10), F1 0.490 -> 0.581, NC 0.867 -> 0.890. Identical to item 4's min_views 2 runs on the 10 shapes
+    that ran on an H200 both times; 290506 and 697228 (L40S in item 4) differ slightly.
+  - Route A, TSDF starts, mean of the 3 procedural runs (min_views 1 -> 2):
+
+  | variant | start Chamfer | Chamfer after | after / start | flipped % | area / start | held-out PSNR | on the object |
+  |---|---|---|---|---|---|---|---|
+  | E1bg (frozen) | 6.044 -> 4.135 | 6.044 -> 4.135 | 1.000 -> 1.000 | 0.0 -> 0.0 | 1.00 -> 1.00 | 19.53 -> 22.82 | 24.90 -> 24.77 |
+  | a5 (main) | 6.044 -> 4.135 | 5.025 -> 3.706 | 0.843 -> 0.893 | 0.9 -> 0.5 | 1.00 -> 1.07 | 23.60 -> 28.02 | 26.87 -> 27.23 |
+  | c5 | 6.044 -> 4.135 | 4.140 -> 3.824 | 0.731 -> 0.915 | 6.0 -> 3.0 | 0.80 -> 0.95 | 26.36 -> 29.19 | 26.73 -> 26.99 |
+
+  - Per shape, start Chamfer min_views 1 -> 2: 105924 4.67 -> 4.37 (16 components -> 1), 697228 5.28 -> 5.03, 77949
+    8.19 -> 3.01 (the attached floaters only c5 removed: c5's old result 3.85), patch shape 5.40 -> 4.59.
+  - a5 vs c5 from the new starts: Chamfer better on 3 of 4 runs (77949: 2.60 vs 2.54), on the object better on 4 of 4,
+    flipped 0.2-0.9% vs 0.9-7.2%. a5's F1@0.01: 0.46 -> 0.54, 0.57 -> 0.69, 0.84 -> 0.89.
+Takeaway: min_views 2 removes before MeshFlow most of what c5's shrinking removed after it; the new start alone is as
+  good as c5 from the old start (Chamfer 4.13 vs 4.14). Route A still gains about 11% of the Chamfer with a5 (F1 up,
+  under 1% flips), which is denoising rather than floater removal, and a5 now beats c5 on geometry and on the
+  object; c5 keeps a higher whole-image PSNR (29.19 vs 28.02, background pixels), so step 2's rule would still pick
+  c5. Not rerun: ShapeNet's TSDF starts; the VGGT-camera variant.
 
 ### 2026-12-11  connectivity_flips_training (item B, second half: edge flips during training, V fixed at each pass)
 Goal: the repair after the fact fails because e5nf's vertices move too far (entry below), so flip edges during

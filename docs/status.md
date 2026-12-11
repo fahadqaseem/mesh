@@ -1,29 +1,32 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 10:25 (item B done, item C running).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 10:55 (second part of the plan of
+11 Dec done: A, B, C; no jobs running).
 Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
-(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797002308-1608: section 7 = item B, added 10:20), built from
-`docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
+(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004019-480f: section 7 = item B, section 8 = item C, both
+added by hand), built from `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
 
-## Now (11 Dec, 10:25): plan of 11 Dec, second part (Fahad, 08:15; `docs/decisions.md`)
+## Now (11 Dec, 10:55): plan of 11 Dec, second part (Fahad, 08:15; `docs/decisions.md`): all done
 
 A. **a5 is the main Route A variant:** recorded; c5 stays as a comparison.
-B. **Updating the connectivity (Prof. Zhong, 7 Dec): done, it does not work** (`docs/results/2026-12-11_connectivity_repair.md`,
-   connectivity_repair and connectivity_flips_training entries, meeting page section 7). Means of the control runs:
+B. **Updating the connectivity (Prof. Zhong, 7 Dec): done, it does not work** (`docs/results/2026-12-11_connectivity_repair.md`;
+   connectivity_repair and connectivity_flips_training entries; page section 7). Means of the control runs:
    - Repair of e5nf's final mesh, V fixed: edge flips leave folds on 17.7% of faces (e5nf 44.0%), area x5.5, held-out
      PSNR -2.6 dB; ball pivoting the same vertices: folds on 1.6%, but holes (area x0.46, NC 0.80, PSNR 19.5).
    - Edge flips during training, every 500 and (my extra) every 100 iterations: folds on 17% of faces, area x8.1-8.7,
      colour effect +0.06 (e5nf +0.09). The folds appear within 100 iterations of vertex motion and come back after
      every pass. With in-surface smoothing: folds 11%, area x1.41, but the effect is gone (+0.01), Chamfer x1.39.
-   - The colour alignment sits in e5nf's vertex positions (every face list keeps +0.08 to +0.10), and those are
-     bunched, not a usable vertex set. Nothing goes to ShapeNet.
-   - The plan made the in-training flips conditional on the repair working; I ran them anyway as a cheap check (12
-     runs, 17 minutes).
-C. **TSDF min_views 2 as the default: done in code** (`configs/default.yaml`, `fusion.py` TSDF_DEFAULTS; tests pass).
-   **Rerun: running since 10:08.** 24-view points of the 12 set B shapes (`RIGS=v24m2 slurm/rigs.sbatch`, 43654989 ->
-   outputs/<s>_v24m2) -> Route A prep (43654990; OUTROOT outputs/routeA2_m2, PTS=v24m2; the patch shape's pipeline
-   runs inside the prep) -> E1bg, a5, c5 on the TSDF starts of the 4 Route A shapes (12 runs, queue 43654994).
-   Expected done around 11:30.
+   - The colour alignment sits in e5nf's vertex positions (every face list keeps +0.08 to +0.10), which are bunched,
+     not a usable vertex set. Nothing goes to ShapeNet. The plan made the in-training flips conditional on the repair
+     working; I ran them anyway as a cheap check (12 runs, 17 minutes).
+C. **min_views 2 as the TSDF default: done** (`configs/default.yaml`, `fusion.py`; `docs/results/2026-12-11_minviews2_rerun.md`;
+   minviews2_rerun entry; page section 8).
+   - Points, 12 set B shapes: Chamfer 5.39 -> 4.54, outliers 21.3% -> 8.3%, uncovered 15.5% -> 18.4%, MeshFlow start
+     6.03 -> 4.85 (item 4 reproduced; bit-identical on the 10 shapes that ran on an H200 both times).
+   - Route A, TSDF starts, 3 procedural shapes: start 6.04 -> 4.13 (77949 8.19 -> 3.01), as good as c5 from the old
+     start (4.14). a5 still improves it (x0.89, was x0.84; F1 up on every shape; 0.5% flipped); c5's extra cleaning
+     is gone (x0.92, was x0.73). a5 now leads c5 on Chamfer (3.71 vs 3.82) and on the object (27.23 vs 26.99 dB);
+     c5 keeps the higher whole-image PSNR (29.19 vs 28.02, background pixels).
 
 ## What works
 
@@ -46,11 +49,10 @@ C. **TSDF min_views 2 as the default: done in code** (`configs/default.yaml`, `f
 
 ## Next 3 steps
 
-1. When C finishes: points table v24 vs v24m2 (and item 4's v24mv2: same settings, another VGGT pass), Route A's TSDF
-   starts against step 2's rows: how much of Route A's cleaning is left once min_views 2 removes the floaters before
-   MeshFlow. Log it, and add it to the meeting page if it is in before 1 pm.
-2. After the meeting: bring Prof. Zhong's answers into `docs/decisions.md` (MeshFlow training, colour alignment as
+1. After the meeting: bring Prof. Zhong's answers into `docs/decisions.md` (MeshFlow training, colour alignment as
    remeshing, pose refinement, plain materials).
+2. ShapeNet's TSDF starts (guitar, laptop, bench) with min_views 2, E1bg / a5 / c5: do the fused parts and floaters
+   go before MeshFlow there too, and does c5's 19% flip problem go with them? (9 runs plus the 3 pipeline runs.)
 3. Pose refinement during training (TS+ camera optimisation): the appearance gain and the small refinement of good
    starts both need exact cameras.
 
@@ -65,13 +67,14 @@ Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited i
   good starts need exact cameras); what the points stage should do for objects with plain materials (VGGT's cameras
   fail on the plain skateboard and lamp and work once a texture is painted on).
 - **For Fahad:**
-  - Step 2's rule for methods that change the faces: ball pivoting passes its letter (folds on 1.6% of faces, Chamfer
-    x1.04) with holes over half the area. Add a clause (e.g. area / start >= 0.9 and no new boundary edges) before
-    such methods are compared again? Until then I do not count it as a pass.
+  - Step 2's rule ranks the valid variants by whole-image held-out PSNR, which favours c5 through the background
+    (min_views 2 starts: c5 29.19 vs a5 28.02, while a5 leads on the object, 27.23 vs 26.99, and on Chamfer). Rank by
+    PSNR on the object in future comparisons?
+  - The same rule for methods that change the faces: ball pivoting passes its letter (folds on 1.6% of faces,
+    Chamfer x1.04) with holes over half the area. Add a clause (e.g. area / start >= 0.9 and no new boundary edges)
+    before such methods are compared again? Until then I do not count it as a pass.
   - e5 on ShapeNet anyway, for the colour effect on real materials? (Still not run: neither (e) nor item B meets the
     condition.)
-  - The meeting page was built before your 08:15 decisions: it still calls min_views 2 "proposed" and lists a5 or c5
-    as a question for Prof. Zhong (section 7 is new). Say if those lines should change before 1 pm.
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
