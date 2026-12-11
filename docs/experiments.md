@@ -29,8 +29,8 @@ done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries belo
 5. [x] **Clean-up before export:** done (cleanup entry). Only detached floaters go (105924, 77949 TSDF starts):
        a5 + clean-up held-out 27.02 vs c5 27.89, Chamfer x0.83 vs x0.73; on 77949 the floaters are attached and
        only c5 removes them.
-6. [ ] **Summary for the meeting, by 11 am:** `scripts/meeting_summary.py` -> `docs/results/2026-12-11_meeting_summary.md`
-       (and a private artifact page).
+6. [x] **Summary for the meeting, by 11 am:** `scripts/meeting_summary.py` -> `docs/results/2026-12-11_meeting_summary.md`
+       (and a private artifact page): final version published 04:00 (page version 1796979303-591f).
 Earlier items still open:
 7. [ ] MeshFlow retraining with our own training code and a flexible input resolution (Dec 7 decision): plan in
        `docs/meshflow_training_plan.md` (design only; evaluation objects excluded from every training split). No

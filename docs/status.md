@@ -1,35 +1,30 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 03:50 (overnight block; jobs running).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 04:00 (overnight block done; no jobs running).
 Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
-(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1796977448-be26), built from
+(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1796979303-591f, final), built from
 `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
 
-## Now (11 Dec, 03:50): plan of 11 Dec (`docs/decisions.md`)
+## Now (11 Dec, 04:00): plan of 11 Dec, all six items done (`docs/decisions.md`)
 
-Job ids and outputs: `docs/experiments.md` -> Next up.
+Entries in `docs/experiments.md`; reports in `docs/results/2026-12-11_*.md`.
 
-1. **Step 3, ShapeNet: 50 of 50 runs and the 10 controls done** (routeA_shapenet entry;
-   `docs/results/2026-12-11_routeA_shapenet.md`).
-   - TSDF starts (guitar, laptop, bench): Chamfer a5 x0.59 (4% flipped), c5 x0.40 (19% flipped), E2bg x0.31 (41%):
-     on real objects only a5 stays under the 5% rule.
-   - GT starts after Sim(3) ICP: a5 x0.96, c5 x0.96 (guitar and lamp x0.91-0.93, laptop none): a small refinement
-     Thingi did not show, with GT cameras. The same runs with VGGT cameras are training (43653903, 9 runs; report
-     job 43653975 follows).
+1. **Step 3, ShapeNet: done** (50 runs, 10 procedural-texture controls, 9 VGGT-camera GT-start runs).
+   - TSDF starts (guitar, laptop, bench): Chamfer a5 x0.59 (4% flipped), c5 x0.40 (19%), E2bg x0.31 (41%): on real
+     objects only a5 stays under the 5% rule.
+   - GT starts: a small refinement after Sim(3) ICP with GT cameras (a5 / c5 x0.96), gone with the pipeline's VGGT
+     cameras (x1.02 on the 3 objects whose cameras fit, vs x0.97-0.98 with GT cameras on the same 3).
    - On the object: E2bg +7.9 dB, a5 +3.2, c5 +2.0 over frozen.
-   - Colour edges: E2bg moves edges onto the real material boundaries too, +0.05 over the procedural-texture control
-     from the GT starts (same start mesh; guitar, lamp, laptop +0.08 to +0.11); a5 and c5 none.
-   - VGGT's cameras fail on the plain skateboard and lamp (RMS 2.7 / 2.0) and work on the same objects with a
-     procedural texture (0.06 / 0.04).
-2. **Fair-camera check: done.** TSDF-start gains hold with VGGT cameras (after ICP identical); the appearance gain
-   mostly does not (+1.97 -> +0.58 dB on the object for a5).
+   - Colour edges: E2bg moves edges onto the real material boundaries (+0.05 edge share over the control from GT
+     starts, +0.047 on edges no flipped face touches); a5 and c5 none.
+   - VGGT's cameras fail on the plain skateboard and lamp (RMS 2.7 / 2.0) and work once a texture is painted on.
+2. **Fair-camera check: done,** on Thingi TSDF starts (gains hold) and ShapeNet GT starts (refinement gone). The
+   geometry claim stays "cleaning of the pipeline's start, no refinement of a good mesh" (decisions row).
 3. **(e) normal-part smoothing: done, no clean pass;** not run on ShapeNet.
-4. **TSDF min_views 2 / 3: done** (tsdf_minviews entry). min_views 2: outliers 21% -> 8%, points Chamfer 5.43 ->
-   4.54, MeshFlow start 6.09 -> 4.86, uncovered 15.5% -> 18.5%. min_views 3 loses more surface for a worse
-   MeshFlow start. Proposed for the next round: min_views 2 (question below).
+4. **TSDF min_views: done.** min_views 2: outliers 21% -> 8%, points Chamfer 5.43 -> 4.54, MeshFlow start 6.09 ->
+   4.86, uncovered 15.5% -> 18.5%; min_views 3 loses more surface for a worse MeshFlow start. Proposed: 2.
 5. **Clean-up before export: done.** Only detached floaters go: a5 + clean-up 27.02 vs c5 27.89 dB held-out.
-6. **Meeting summary:** republished 03:24 (controls); regenerated with item 4. To add: the VGGT-camera GT starts.
-   Due 11 am.
+6. **Meeting summary: done,** final version published 04:00.
 
 ## What works
 
@@ -48,38 +43,41 @@ Job ids and outputs: `docs/experiments.md` -> Next up.
 
 ## Blocked
 
-- **Nothing blocked; GPUs are the pace.** The GPU partitions are full of multi-day jobs; ours are at the top of the
-  priority list, so each GPU we free passes to our next job (order: controls, item 4, VGGT-camera GT starts). mdtp
-  (CPU) jobs wait long, so CPU steps run inside our GPU jobs.
+- **Nothing.** The poll for the original ShapeNetCore repo (`ShapeNet/ShapeNetCore`; we use the approved glTF copy)
+  runs until 08:00 and has not seen access yet.
 
-## Next 3 steps
+## Next 3 steps (after the meeting)
 
-1. VGGT-camera GT starts land -> report job 43653975 (`scripts/icp_chamfer.py`, `scripts/camera_check_report.py
-   --start gtref`) -> does the small refinement of good starts survive the pipeline's poses? -> geometry claim.
-2. Republish the meeting page with the final numbers by 11 am.
-3. Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited in the log (179 MB in all).
+1. Bring Prof. Zhong's answers into `docs/decisions.md` (MeshFlow training, pose refinement, colour alignment as
+   remeshing, a5 or c5, plain materials).
+2. If min_views 2 is approved: make it the default (`tsdf.min_views`) and rerun the 24-view points and Route A's TSDF
+   starts, to measure how much of Route A's cleaning is left once the floaters are gone before MeshFlow.
+3. Pose refinement during training (TS+ camera optimisation): the appearance gain and the small refinement of good
+   starts both need exact cameras.
+
+Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited in the log (179 MB in all).
 
 ## Open questions
 
 - **For Prof. Zhong, at the meeting:** MeshFlow retraining (`docs/meshflow_training_plan.md` section 7); whether
   colour alignment belongs in a remeshing step rather than in vertex motion (every sliding variant degrades the mesh);
-  pose refinement during training (the appearance gain needs exact cameras); a5 or c5 for real objects (c5 flips 19%
-  of faces on ShapeNet's TSDF starts); what the points stage should do for objects with plain materials (VGGT's
-  cameras fail on the plain skateboard and lamp and work once a texture is painted on).
+  pose refinement during training (the appearance gain and the small refinement of good starts need exact cameras);
+  a5 or c5 for real objects (c5 flips 19% of faces on ShapeNet's TSDF starts); what the points stage should do for
+  objects with plain materials (VGGT's cameras fail on the plain skateboard and lamp and work once a texture is
+  painted on).
 - **For Fahad:**
   - min_views 2 for the next round? (Proposed: outliers 21% -> 8%, MeshFlow start Chamfer 6.09 -> 4.86, for 3 points
     of uncovered surface. Expected side effect: Route A's cleaning gain on TSDF starts shrinks, since min_views 2
     removes floaters before MeshFlow.)
   - a5 as the default variant from now on? (c5 cleans more but fails the flip rule on ShapeNet; you asked to keep
     both through step 3.)
-  - Widen the geometry claim to "cleaning, and a small refinement of good starts"? Only if the VGGT-camera GT-start
-    runs keep it (pending).
   - e5 on ShapeNet anyway, for the colour effect on real materials? (Not run: the plan's condition is not met.)
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
 on) Chamfer 5.39, F1@0.01 0.662, NC 0.871, outliers > 0.02 21.3%, unobserved 10.1%; 12 views 4.83 / 0.644 / 0.859 /
-15.0% / 12.7%. The table below is the Mac-era record (8 views unless noted).
+15.0% / 12.7%. 24 views with TSDF min_views 2 (11 Dec, item 4; proposed for the next round): 4.54 / 0.711 / 0.891 /
+8.2%, uncovered 18.5% (15.5% at min_views 1). The table below is the Mac-era record (8 views unless noted).
 Dense output is the default since 15 Nov (1M points). "Recall all" = share of the GT surface within tau of any point.
 | points stage | set | Chamfer | F1@0.01 | F1@0.02 | recall all @0.01 | recall all @0.02 | NC | coverage | #points |
 |---|---|---|---|---|---|---|---|---|---|
