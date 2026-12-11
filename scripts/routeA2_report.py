@@ -418,10 +418,11 @@ def curves_figure(R: dict, tokens: list[str], variants: list[str], out: Path) ->
 
 
 def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, inp: str = "tsdf",
-                 label: str = "best variant by the fixed rule") -> None:
+                 label: str = "best variant by the fixed rule", tag: str = "best") -> None:
     """Per shape two rows: full object and a zoom (window of the largest in-surface move of the best variant).
     Columns: start mesh | E2 (left out if not run) | best variant (flat-shaded, edges drawn) | held-out photo | frozen
-    render (same background as the best variant: E1 or E1bg) | best render."""
+    render (same background as the best variant: E1 or E1bg) | best render. label names the variant in the title,
+    tag in the column captions ("best" unless the figure shows another variant, `--figure-label`)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -470,11 +471,11 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
         if cmp:
             full.append((wires[1], f"{VARIANTS[cmp][0]}\nChamfer {e[cmp]['CD_after']:.2f}; flipped "
                                    f"{100 * e[cmp]['flipped']:.1f}%; area x{e[cmp]['area_over_start']:.1f}"))
-        full += [(wires[-1], f"best: {VARIANTS[best][0]}\nChamfer {e[best]['CD_after']:.2f}; flipped {100 * e[best]['flipped']:.1f}%; "
+        full += [(wires[-1], f"{tag}: {VARIANTS[best][0]}\nChamfer {e[best]['CD_after']:.2f}; flipped {100 * e[best]['flipped']:.1f}%; "
                            f"area x{e[best]['area_over_start']:.2f}"),
                 (photo, f"held-out photo {name}\n(not used in training)"),
                 (r1, f"{VARIANTS[base][0]}\nPSNR view {f2(view_psnr(runs[base], k))}, 8-view {f2(e[base]['PSNR'])}"),
-                (rb, f"best-variant render\nPSNR view {f2(view_psnr(runs[best], k))}, 8-view {f2(e[best]['PSNR'])}")]
+                (rb, f"{tag} render\nPSNR view {f2(view_psnr(runs[best], k))}, 8-view {f2(e[best]['PSNR'])}")]
         for c, (im, title) in enumerate(full):
             ax = axes[2 * r, c]
             ax.imshow(im)
@@ -485,8 +486,8 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
             if c in (0, nm):                                              # start mesh and held-out photo
                 ax.add_patch(Rectangle((zx - zh, zy - zh), 2 * zh, 2 * zh, fill=False, ec="#ec4647", lw=1.2))
         zp = ([(zooms[0], "zoom: start")] + ([(zooms[1], f"zoom: {cmp}")] if cmp else []) +
-              [(zooms[-1], "zoom: best variant"), (photo, "zoom: held-out photo"), (r1, "zoom: frozen render"),
-               (rb, "zoom: best-variant render")])
+              [(zooms[-1], f"zoom: {tag}"), (photo, "zoom: held-out photo"), (r1, "zoom: frozen render"),
+               (rb, f"zoom: {tag} render")])
         for c, (im, title) in enumerate(zp):
             ax = axes[2 * r + 1, c]
             ax.imshow(im)
@@ -496,7 +497,7 @@ def before_after(root: Path, R: dict, tokens: list[str], best: str, out: Path, i
             ax.set_title(title, fontsize=8, loc="left")
             ax.set_axis_off()
     fig.suptitle(f"Route A before / after, start mesh from the {STARTS[inp]}; {label}: "
-                 f"{VARIANTS[best][0]}. Red box: the zoom (largest in-surface move of the best variant).",
+                 f"{VARIANTS[best][0]}. Red box: the zoom (largest in-surface move of the {tag} variant).",
                  fontsize=10, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0, 1, 0.985), h_pad=1.6)
     fig.savefig(out, dpi=100, pil_kwargs={"quality": 88})
@@ -516,6 +517,8 @@ def main() -> None:
     ap.add_argument("--no-figures", action="store_true")
     ap.add_argument("--figdir", default="docs/results/figures")
     ap.add_argument("--summary", default="", help="default outputs/<name>_summary.json")
+    ap.add_argument("--figure-label", default="", help="with --best: how the figure names that variant "
+                    "(default: best variant of step 2), e.g. a runner-up")
     ap.add_argument("--best", default="", help="variant of the before/after figure instead of this report's rule "
                     "(step 3: the best variant of step 2)")
     args = ap.parse_args()
@@ -570,7 +573,9 @@ def main() -> None:
         if args.best or best:
             bf = figs / f"{args.date}_{args.name}_before_after.jpg"
             before_after(root, R, tokens, args.best or best, bf,
-                         label="best variant of step 2" if args.best else "best variant by the fixed rule")
+                         label=args.figure_label or ("best variant of step 2" if args.best else
+                                                     "best variant by the fixed rule"),
+                         tag=args.best if args.figure_label else "best")
             L += [f"![before / after, best variant](figures/{bf.name})", ""]
     Path(args.summary).write_text(json.dumps(
         {"|".join(k): {kk: vv for kk, vv in r.items() if kk != "curve"} for k, r in R.items()}
