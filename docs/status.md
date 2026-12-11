@@ -1,6 +1,6 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 04:00 (overnight block done; no jobs running).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 08:10 (overnight block done at 04:00; no jobs running).
 Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
 (slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1796979303-591f, final), built from
 `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
@@ -43,8 +43,8 @@ Entries in `docs/experiments.md`; reports in `docs/results/2026-12-11_*.md`.
 
 ## Blocked
 
-- **Nothing.** The poll for the original ShapeNetCore repo (`ShapeNet/ShapeNetCore`; we use the approved glTF copy)
-  runs until 08:00 and has not seen access yet.
+- **Nothing.** The poll for the original ShapeNetCore repo (`ShapeNet/ShapeNetCore`) ended at 08:08 without access.
+  It does not block anything: we use the approved glTF copy.
 
 ## Next 3 steps (after the meeting)
 
