@@ -268,9 +268,10 @@ def main() -> None:
          "`2026-12-10_routeA2.md`, `2026-12-11_*.md`.*", "",
          "<!-- interp -->", "<!-- /interp -->", ""]
     L += rig_section() + [""] + variant_section() + [""]
-    L += ["## 3. Before / after, TSDF starts", "",
-          "![c5 before / after](figures/2026-12-10_routeA2_before_after.jpg)", "",
-          "![a5 before / after](figures/2026-12-11_routeA2_a5_before_after.jpg)", ""]
+    L += ["## 3. Before / after: c5 and a5 from the pipeline's TSDF start meshes", "",
+          "![c5 vs a5, before / after](figures/2026-12-11_c5_vs_a5.jpg)", "",
+          "Full figures with zooms and E2bg: [c5](figures/2026-12-10_routeA2_before_after.jpg), "
+          "[a5](figures/2026-12-11_routeA2_a5_before_after.jpg).", ""]
     L += patch_section() + [""] + camera_section() + [""] + shapenet_section() + [""]
     out = Path(args.out)
     text = "\n".join(L) + "\n"
