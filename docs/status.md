@@ -1,117 +1,67 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Thu 2026-12-10, 15:42. Next meeting: Fri 11 Dec, 1 pm.
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 01:05 (overnight block under way).
+Next meeting: Fri 11 Dec, 1 pm.
 
-## Now (10 Dec, afternoon): plan of 10 Dec (`docs/decisions.md`)
+## Now (11 Dec, night): plan of 11 Dec (`docs/decisions.md`)
 
-- **Step 1, more views on set B: done. Rig: 24 views (3 rings x 8 at 50, 20 and -10 degrees),** by the rule fixed
-  before the table. Report and figure: `docs/results/2026-12-10_rigs.md`.
-  - 24 views see the most surface: unobserved 10.1%, against 12.7% at 12 views.
-  - They also add outliers (21.3% vs 15.0%), and are not better than 12 views on Chamfer (5.39 vs 4.83).
-  - At 30 views VGGT's cameras fail on 7 of 12 shapes.
-- **Step 2, Route A variants on the 24-view rig: done.** 96 runs: 3 set B shapes plus one with colour patches, x 2
-  start meshes, x 12 variants. Report: `docs/results/2026-12-10_routeA2.md`. Mean over the 6 procedural runs:
+ShapeNet access came through for the glTF copy only (`ShapeNet/shapenetcore-gltf`; `ShapeNet/ShapeNetCore` still
+refuses), so step 3 runs on it. All six items are under way; job ids and outputs: `docs/experiments.md` → Next up.
 
-  | variant | held-out PSNR | gain over frozen | PSNR on the object | Chamfer after / before | flipped % |
-  |---|---|---|---|---|---|
-  | E1 (frozen, white background) | 26.48 | 0.00 | 22.86 | 1.000 | 0.0 |
-  | E1bg (frozen, random background) | 23.18 | 0.00 | 24.87 | 1.000 | 0.0 |
-  | E2 (free vertices) | 30.46 | 3.98 | 25.98 | 4.118 | 44.1 |
-  | E2bg (free vertices, random background) | 31.52 | 8.34 | 27.14 | 1.049 | 43.9 |
-  | a5 (Laplacian of V - V0, weak) | 26.67 | 3.50 | 27.16 | 0.929 | 0.6 |
-  | **c5 (umbrella Laplacian of V, weak): best by the rule** | **27.89** | **4.72** | 26.89 | 0.870 | 3.2 |
-  | Large Steps, lr 3e-3 | 26.89 | 3.72 | 25.70 | 1.253 | 0.6 |
-
-  - Best by the rule fixed before the runs: c5. It removes the floaters of the pipeline's start meshes (before/after
-    figure in the report).
-  - On the object, vertex motion gains about 2 dB over frozen, and smoothing keeps that gain: c5 +2.02, a5 +2.29,
-    free E2bg +2.27. The smoothed variants flip 0.6-3.2% of the faces; free vertices flip 44%.
-  - a5 is a close second and better on the object (6 of 6 runs), so step 3 runs both.
-  - Colour patches: free vertices move mesh edges onto the colour boundaries, and not only by folding. Every
-    smoothing option stops this.
-  - From the clean GT-points starts, no variant ends closer to the true surface. From the pipeline's TSDF starts, c5
-    and a5 do (Chamfer x0.73 and x0.84).
-  - E1's white background hides leftover triangles. E1bg, with the same background as the movers, is the fair frozen
-    baseline: 2.0 dB better than E1 on the object, 3.3 dB worse on the whole image.
-- **Step 3, ShapeNet: waiting for access.** `hf auth whoami` = fahadqaseem, but ShapeNet/ShapeNetCore still answers
-  "requires approval" (403; checked 10 Dec at 11:43, 12:37, 13:32 and 15:05).
-  - Ready, two commands. First `sbatch slurm/shapenet_prep.sbatch` (CPU): it downloads 10 candidate synsets (about
-    2.3 GB, pinned), screens them, and renders the 5 picks with the 24-view rig and the held-out views.
-  - Then `bash slurm/step3_submit.sh` (GPU): the pipeline, then Route A with E1, E1bg, c5 and a5, with its own report.
-    The 40 Route A runs go through a queue, 4 per GPU (as step 2's last runs did); `DRY=1` prints every job first.
-  - The step 3 path passed a GPU test on a stand-in scene (43643845, L40S, 2,000 iterations): pipeline, Route A
-    prep, 4 runs, report. The report's figure for a variant it did not pick itself also works (check 43645294).
-- **Git:** everything is pushed (over SSH; HTTPS push waits on VS Code's credential helper).
+1. **Step 3, ShapeNet:** 5 objects by the fixed screen: guitar, skateboard, laptop, lamp, bench (83 of 800 eligible;
+   figure `docs/results/figures/2026-12-11_shapenet_objects.jpg`). Pipeline → 50 Route A runs (E1, E1bg, c5, a5, E2bg
+   x 2 starts) → report; control runs on the same objects with the procedural texture (E2bg). Waiting for GPUs.
+2. **Fair-camera check:** the ICP part is done.
+   - After a Sim(3) ICP, the TSDF-start Chamfer gains shrink: a5 x0.84 → x0.90, c5 x0.73 → x0.78.
+   - From the GT starts both end slightly worse after ICP (x1.04-1.05): no refinement there.
+   - The VGGT-camera runs are training (since 00:50).
+3. **(e) normal-part smoothing with a fold guard:** 16 of 24 runs done (procedural shape; patch shape to come).
+   - The guard brings flipped faces from 44% to 0%.
+   - But the guarded runs end further from the surface (Chamfer x1.10-1.41, NC 0.63-0.78), except e5slow
+     (x0.87 from TSDF, x1.01 from GT).
+   - Without the guard (e5nf) Chamfer improves most (x0.78 TSDF, x0.96 GT: the first variant below a clean start),
+     but 44% of the faces flip.
+4. **TSDF min_views 1 / 2 / 3:** 2 of 12 shapes done (first shape: outliers 1.5% / 0.4% at min_views 2 / 3); kept
+   behind the other GPU jobs on purpose.
+5. **Clean-up before export:** module, tests and render job ready; waits for a GPU. E1bg + clean-up is in as a
+   baseline: how much of c5's whole-image lead the clean-up alone gives.
+6. **Meeting summary:** `scripts/meeting_summary.py` builds it from the outputs; compact c5 vs a5 figure done
+   (`docs/results/figures/2026-12-11_c5_vs_a5.jpg`). Due 11 am.
 
 ## What works
 
 - **Whole pipeline on the Grid:** render → VGGT → TSDF → alignment → points vs GT → MeshFlow → protocol v1. Set B
   reproduces the Mac (6 Dec).
-- **Grid renders match the Mac renders** (`render_views.py --preset grid`, `.envs/render`).
-- **Slurm:**
-  - GPU jobs on galhp (L40S) or gmsap (H200), both with the gpu QOS.
-  - CPU jobs on mdtp.
-  - Envs: `.envs/p2m`, `.envs/tsplus`, `.envs/ts`, `.envs/render`.
-  - Several Route A runs can share one GPU: `slurm/routeA2_packed.sbatch`, or a queue that whichever GPU job starts
-    works through (`slurm/routeA2_queue.sbatch`).
-- **Triangle Splatting and Triangle Splatting+ on the Grid:** garden PSNR 27.19 and 25.14.
-- **Route A adapter and the step 2 variants:**
-  - random background;
-  - slow vertices (lr x0.1, frozen until 5k);
-  - (a) Laplacian of V - V0;
-  - (b) V = V0 + t n0 with Adam on t;
-  - (c) umbrella Laplacian;
-  - (d) Large Steps (cholespy, dense fallback).
-- **Route A measurements:**
-  - held-out PSNR every 500 iterations, rendered as render.py renders a saved model;
-  - PSNR on the object and the share of the error outside it;
-  - Chamfer over iterations, from vertices saved every 500 iterations;
-  - colour-boundary test with a control, also counting only edges that no flipped face touches;
-  - where flipped faces are (`scripts/flip_location.py`);
-  - report with tables, curves and the before/after figure.
+- **Grid renders match the Mac renders** (`render_views.py --preset grid`, `.envs/render`); ShapeNet glTF objects with
+  their own materials (opaque, two-sided) and with the procedural texture (`--refine edges` for long thin faces).
+- **Slurm:** GPU jobs on galhp (L40S) or gmsap (H200) with the gpu QOS; CPU jobs on mdtp without mdt25. Route A runs
+  share GPUs through a queue (`slurm/routeA2_queue.sbatch`), whose workers now run a frozen copy of the run script.
+- **Route A:** TS+ from the MeshFlow mesh with fixed faces; variants E1/E2, random background, slow vertices, (a)-(d),
+  and now (e) with a fold guard; training cameras from GT or from the pipeline's VGGT run (camera variant B).
+- **Measurements:** held-out PSNR (whole image and on the object), Chamfer over iterations, flips, Sim(3)-ICP Chamfer,
+  colour-boundary test with a control (patch cells, or the GT's own material colours for ShapeNet), clean-up re-render.
 
 ## Blocked
 
-- **ShapeNet (step 3):** Hugging Face access to ShapeNet/ShapeNetCore is not approved yet (403 at 15:05, 10 Dec).
-- **GPU queue:** galhp's L40S are mostly taken by other users' multi-day jobs. Our jobs also use the gmsap H200s.
+- **GPUs:** galhp and gmsap are full tonight; our jobs wait in line (step 3's pipeline was next after another user's
+  two jobs at 00:54). Everything is submitted with dependencies, so it runs as GPUs free up.
 
 ## Next 3 steps
 
-1. **Step 3, once access arrives:** the two commands above, then the interpretation of the ShapeNet before/after
-   figure, log, commit and push.
-2. **For the meeting (Fri 11 Dec, 1 pm):** a summary of steps 1 and 2 for Prof. Zhong: the rig table and figure, the
-   variant table, the curves, the before/after figure and the colour-patch result.
-3. **Depending on Fahad:** a smoothing term for the normal direction only, which leaves sliding free; and a mesh
-   clean-up before export (drop the zero-area faces of collapsed floaters).
+1. As results land: the (e) report (does it keep the colour-edge effect with < 5% flipped? if yes, ShapeNet runs);
+   the camera-check report; the clean-up rows.
+2. Step 3 report and the ShapeNet colour-edge effect against its control.
+3. The meeting summary by 11 am, in the repo and as a private artifact page.
 
 ## Open questions
 
-- **For Fahad, step 2: c5 or a5 as the main Route A variant?**
-  - c5 is best by the rule. It removes the start mesh's floaters: on the TSDF starts it is 1.1 to 4.0 dB above a5 on
-    the whole image.
-  - a5 is better on the object (6 of 6 runs, by 0.27 dB) and flips fewer faces (0.6% vs 3.2%), but leaves the
-    floaters.
-  - Step 3 runs both; its figure shows c5, as the rule says.
-- **For Fahad and Prof. Zhong, smoothing and colour edges:** free vertices move mesh edges onto colour boundaries,
-  and every smoothing form tested stops this. A term that smooths only the normal direction might keep both. Try it
-  before or after ShapeNet? Not started.
-- **For Fahad, rig:** 24 views are not better than 12 on the points.
-  - Paired over the 12 shapes: Chamfer +0.55 ± 0.33, F1 level, outliers +6.3 points, unobserved surface -2.6 points.
-  - The rule kept 24 (Route A needs photos, and Prof. Zhong asked for 20-30 views).
-  - If the points matter more than coverage, 12 views, or a TSDF threshold that grows with the number of views, are
-    the options.
-- **For Prof. Zhong, Route A:** the comparison of the smoothing forms is in the step 2 report.
-  - Normal supervision: Metric3D normals kept, as TS+ does by default.
-  - Success criterion: the report gives both Chamfer at equal V and F, and held-out PSNR.
-- **For Prof. Zhong, MeshFlow retraining** (`docs/meshflow_training_plan.md` section 7):
-  - targets: the meshes as modelled, or remeshed at a budget;
-  - ShapeNet only, or add Objaverse;
-  - how many GPUs, or wait for the lab workstation;
-  - what "flexible input resolution" means: input points tied to the vertex budget, or the full dense cloud read
-    independently of it.
-- **For Fahad:** the Mac renders were 3x brighter (linear light) than pyrender's nominal settings give on OSMesa.
-  - The Grid now matches the Mac on purpose (`--preset grid`).
-  - If the darker, "nominal" look is wanted instead, all scenes need re-rendering on one machine.
+The open questions of 10 Dec are settled by the plan of 11 Dec (c5 and a5 both through step 3; normal-only
+smoothing now; 24 views; the Grid render preset that matches the Mac).
+- **For Prof. Zhong, at the meeting: MeshFlow retraining** (`docs/meshflow_training_plan.md` section 7): targets as
+  modelled or remeshed at a budget; ShapeNet only or with Objaverse; GPUs now or the lab workstation; what "flexible
+  input resolution" means (input points tied to the vertex budget, or the dense cloud read independently of it).
+- **For Fahad, after tonight:** whether the next round's TSDF uses min_views 2 or 3 (item 4's table), and whether
+  (e) replaces a5/c5 if it keeps the colour edges.
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
