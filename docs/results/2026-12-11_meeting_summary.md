@@ -1,6 +1,6 @@
 # photo2mesh: summary for the meeting of Fri 11 Dec 2026
 
-*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:54 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
+*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:54 from the run outputs; section 7 (item B of the second plan of 11 Dec) added by hand at 10:20; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
 
 <!-- interp -->
 - **Rig:** 24 views kept: best F1 (0.66) and NC (0.87), least uncovered surface (16%); it carries more outliers
@@ -29,6 +29,13 @@
   shape), at 44% flipped faces; a5 and c5 show none. (e) with a fold guard stops the flips and keeps a third of the
   effect (+0.03), but the vertices bunch into slivers (Chamfer x1.28, NC 0.72), so it fails the rule and was not run
   on ShapeNet (section 4).
+- **Updating the connectivity (item B of the second plan of 11 Dec, thingi_105924):** repairing e5nf's faces with
+  the vertices fixed gives no usable mesh. Edge flips on the final mesh leave folds on 18% of the faces (e5nf 44%);
+  ball pivoting the same vertices leaves holes (area x0.46, NC 0.80). Flips during training, every 500 or every 100
+  iterations, halve the folds and no more (17% of faces): they appear within the first 100 iterations of vertex
+  motion and come back after every pass. Adding in-surface smoothing spreads the vertices again and the colour effect
+  goes with it (+0.01, Chamfer x1.39). The effect (+0.08 to +0.10 with every face list) sits in the vertex
+  positions, which are bunched and no longer a usable vertex set (section 7).
 - **ShapeNet (step 3), set-up:** 5 objects with their own material colours (guitar, skateboard, laptop, lamp, bench);
   all 50 runs and the 10 procedural-texture controls done. ShapeNet's coincident faces of different
   materials needed two fixes: material boundaries from face-index renders matched to the training photos, and
@@ -50,7 +57,8 @@
   so it is not folds piling up on the boundaries. a5 and c5 show none (0.162 and 0.177 from 0.166). As on Thingi, it
   comes only with free vertices and 44% flipped faces.
 - **For Prof. Zhong:** the MeshFlow training questions; is colour alignment a remeshing step rather than vertex
-  motion (every sliding variant degrades the mesh); pose refinement during training (the appearance gain and the
+  motion (every sliding variant degrades the mesh, and updating the connectivity with the vertices fixed does not
+  rescue it: section 7); pose refinement during training (the appearance gain and the
   small refinement of good starts both need exact cameras); a5 or
   c5 for real objects (c5 cleans more but flips 19% of faces on ShapeNet's TSDF starts); what the points stage should
   do for objects with plain materials (VGGT's cameras fail on the plain skateboard and lamp, and work once a texture
@@ -172,4 +180,41 @@ GT starts per object (MeshFlow on 4k GT samples): Chamfer after / before, raw an
 
 Full figure with the skateboard and the lamp, whose TSDF starts are not the object (cameras failed): [before / after](figures/2026-12-11_routeA_shapenet_before_after.jpg).
 
+## 7. Updating the connectivity (item B of the second plan of 11 Dec): e5nf's vertices, faces repaired
 
+e5nf (normal-part Laplacian, no fold guard) puts the surface in the right place (Chamfer x0.87, F1 0.79) and keeps
+the colour-edge effect (+0.09), but folds 44% of its faces. Can the connectivity be repaired with the vertices fixed,
+after training (edge flips; the same vertices triangulated again by ball pivoting) or during it (edge flips every
+500 or 100 iterations, V fixed at each pass)? Shape thingi_105924, patch photos and the procedural control, both
+starts. Means of the 2 control runs; faces on two or more folds stand in for flipped faces, since new faces have no
+start orientation (fold = an interior edge whose two faces overlap, seen along the GT normal). Report:
+`docs/results/2026-12-11_connectivity_repair.md`.
+
+| mesh | faces on >= 2 folds % | area / start | AR >= 10 % | Chamfer after / start | NC | F1@0.01 | held-out PSNR | PSNR on the object | colour-edge effect: TSDF / GT start |
+|---|---|---|---|---|---|---|---|---|---|
+| start mesh | 0.4 | 1.00 | 0.6 | 1.000 | 0.904 | 0.530 | - | - | -0.002 / +0.000 |
+| e5nf as trained | 44.0 | 5.86 | 33.1 | 0.871 | 0.904 | 0.787 | 29.36 | 25.95 | +0.087 / +0.090 |
+| e5nf, then edge flips | 17.7 | 5.49 | 22.4 | 0.883 | 0.892 | 0.777 | 26.74 | 23.00 | +0.081 / +0.082 |
+| e5nf, then ball pivoting (same vertices) | 1.6 | 0.46 (holes) | 2.4 | 1.038 | 0.797 | 0.556 | 19.53 | 15.11 | +0.099 / +0.096 |
+| e5nf + flips every 500 iterations | 17.1 | 8.13 | 17.3 | 0.938 | 0.859 | 0.720 | 27.04 | 25.32 | +0.060 / +0.066 |
+| e5nf + flips every 100 iterations | 16.8 | 8.71 | 16.6 | 0.956 | 0.847 | 0.689 | 27.08 | 25.20 | +0.061 / +0.057 |
+| e5nf + flips every 500 + in-surface smoothing | 10.9 | 1.41 | 5.3 | 1.391 | 0.817 | 0.549 | 23.41 | 23.29 | +0.005 / +0.010 |
+| a5 (main variant) | 0.8 | 1.07 | 1.8 | 0.947 | 0.910 | 0.583 | 26.42 | 25.67 | +0.000 / -0.000 |
+
+![Fold edges over training: e5nf 57%, flips every 500 29%, every 100 28%, with in-surface smoothing 12%, a5 2.5%](figures/2026-12-11_connectivity_folds.png)
+
+- **After training:** the vertices moved 1.7-2.4 edge lengths (median), past their neighbours, which local flips
+  cannot undo; and they bunch (nearest neighbour 0.24-0.36 edge lengths at the median, start 0.70-0.74), so a fresh
+  triangulation leaves holes (13-21% of the vertices not reached). Ball pivoting passes the letter of step 2's rule
+  (folds 1.6%, Chamfer x1.04) only because the rule was written for fixed faces, which cannot open holes; it covers
+  46% of the start's area, so it is not counted.
+- **During training:** the folds appear within the first 100 iterations of vertex motion (0.2-2.2% of the edges at
+  iteration 1,000, 36-40% at 1,100). Each early pass halves them, they come back before the next one, and from
+  iteration 2,000 they stay at 27-31% whatever the interval: five times as many passes change nothing. The plan made
+  this step conditional on the repair working; it ran anyway as a cheap check, with flips every 100 as an extra.
+- **In-surface smoothing** spreads the vertices again (area x1.41, folds on 11% of faces), and the colour effect goes
+  with it (+0.01).
+- **Reading:** the colour alignment lives in the vertex positions (every face list over e5nf's vertices keeps it),
+  and those positions are not a usable vertex set for any triangulation tried. A case for treating colour alignment
+  as a remeshing step (resample the surface with the colour boundaries the vertices found as constraints) rather
+  than vertex motion plus connectivity updates.

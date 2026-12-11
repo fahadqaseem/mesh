@@ -1,30 +1,29 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 08:10 (overnight block done at 04:00; no jobs running).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 10:25 (item B done, item C running).
 Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
-(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1796979303-591f, final), built from
+(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797002308-1608: section 7 = item B, added 10:20), built from
 `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
 
-## Now (11 Dec, 04:00): plan of 11 Dec, all six items done (`docs/decisions.md`)
+## Now (11 Dec, 10:25): plan of 11 Dec, second part (Fahad, 08:15; `docs/decisions.md`)
 
-Entries in `docs/experiments.md`; reports in `docs/results/2026-12-11_*.md`.
-
-1. **Step 3, ShapeNet: done** (50 runs, 10 procedural-texture controls, 9 VGGT-camera GT-start runs).
-   - TSDF starts (guitar, laptop, bench): Chamfer a5 x0.59 (4% flipped), c5 x0.40 (19%), E2bg x0.31 (41%): on real
-     objects only a5 stays under the 5% rule.
-   - GT starts: a small refinement after Sim(3) ICP with GT cameras (a5 / c5 x0.96), gone with the pipeline's VGGT
-     cameras (x1.02 on the 3 objects whose cameras fit, vs x0.97-0.98 with GT cameras on the same 3).
-   - On the object: E2bg +7.9 dB, a5 +3.2, c5 +2.0 over frozen.
-   - Colour edges: E2bg moves edges onto the real material boundaries (+0.05 edge share over the control from GT
-     starts, +0.047 on edges no flipped face touches); a5 and c5 none.
-   - VGGT's cameras fail on the plain skateboard and lamp (RMS 2.7 / 2.0) and work once a texture is painted on.
-2. **Fair-camera check: done,** on Thingi TSDF starts (gains hold) and ShapeNet GT starts (refinement gone). The
-   geometry claim stays "cleaning of the pipeline's start, no refinement of a good mesh" (decisions row).
-3. **(e) normal-part smoothing: done, no clean pass;** not run on ShapeNet.
-4. **TSDF min_views: done.** min_views 2: outliers 21% -> 8%, points Chamfer 5.43 -> 4.54, MeshFlow start 6.09 ->
-   4.86, uncovered 15.5% -> 18.5%; min_views 3 loses more surface for a worse MeshFlow start. Proposed: 2.
-5. **Clean-up before export: done.** Only detached floaters go: a5 + clean-up 27.02 vs c5 27.89 dB held-out.
-6. **Meeting summary: done,** final version published 04:00.
+A. **a5 is the main Route A variant:** recorded; c5 stays as a comparison.
+B. **Updating the connectivity (Prof. Zhong, 7 Dec): done, it does not work** (`docs/results/2026-12-11_connectivity_repair.md`,
+   connectivity_repair and connectivity_flips_training entries, meeting page section 7). Means of the control runs:
+   - Repair of e5nf's final mesh, V fixed: edge flips leave folds on 17.7% of faces (e5nf 44.0%), area x5.5, held-out
+     PSNR -2.6 dB; ball pivoting the same vertices: folds on 1.6%, but holes (area x0.46, NC 0.80, PSNR 19.5).
+   - Edge flips during training, every 500 and (my extra) every 100 iterations: folds on 17% of faces, area x8.1-8.7,
+     colour effect +0.06 (e5nf +0.09). The folds appear within 100 iterations of vertex motion and come back after
+     every pass. With in-surface smoothing: folds 11%, area x1.41, but the effect is gone (+0.01), Chamfer x1.39.
+   - The colour alignment sits in e5nf's vertex positions (every face list keeps +0.08 to +0.10), and those are
+     bunched, not a usable vertex set. Nothing goes to ShapeNet.
+   - The plan made the in-training flips conditional on the repair working; I ran them anyway as a cheap check (12
+     runs, 17 minutes).
+C. **TSDF min_views 2 as the default: done in code** (`configs/default.yaml`, `fusion.py` TSDF_DEFAULTS; tests pass).
+   **Rerun: running since 10:08.** 24-view points of the 12 set B shapes (`RIGS=v24m2 slurm/rigs.sbatch`, 43654989 ->
+   outputs/<s>_v24m2) -> Route A prep (43654990; OUTROOT outputs/routeA2_m2, PTS=v24m2; the patch shape's pipeline
+   runs inside the prep) -> E1bg, a5, c5 on the TSDF starts of the 4 Route A shapes (12 runs, queue 43654994).
+   Expected done around 11:30.
 
 ## What works
 
@@ -43,15 +42,15 @@ Entries in `docs/experiments.md`; reports in `docs/results/2026-12-11_*.md`.
 
 ## Blocked
 
-- **Nothing.** The poll for the original ShapeNetCore repo (`ShapeNet/ShapeNetCore`) ended at 08:08 without access.
-  It does not block anything: we use the approved glTF copy.
+- **Nothing.**
 
-## Next 3 steps (after the meeting)
+## Next 3 steps
 
-1. Bring Prof. Zhong's answers into `docs/decisions.md` (MeshFlow training, pose refinement, colour alignment as
-   remeshing, a5 or c5, plain materials).
-2. If min_views 2 is approved: make it the default (`tsdf.min_views`) and rerun the 24-view points and Route A's TSDF
-   starts, to measure how much of Route A's cleaning is left once the floaters are gone before MeshFlow.
+1. When C finishes: points table v24 vs v24m2 (and item 4's v24mv2: same settings, another VGGT pass), Route A's TSDF
+   starts against step 2's rows: how much of Route A's cleaning is left once min_views 2 removes the floaters before
+   MeshFlow. Log it, and add it to the meeting page if it is in before 1 pm.
+2. After the meeting: bring Prof. Zhong's answers into `docs/decisions.md` (MeshFlow training, colour alignment as
+   remeshing, pose refinement, plain materials).
 3. Pose refinement during training (TS+ camera optimisation): the appearance gain and the small refinement of good
    starts both need exact cameras.
 
@@ -59,19 +58,20 @@ Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited i
 
 ## Open questions
 
-- **For Prof. Zhong, at the meeting:** MeshFlow retraining (`docs/meshflow_training_plan.md` section 7); whether
-  colour alignment belongs in a remeshing step rather than in vertex motion (every sliding variant degrades the mesh);
-  pose refinement during training (the appearance gain and the small refinement of good starts need exact cameras);
-  a5 or c5 for real objects (c5 flips 19% of faces on ShapeNet's TSDF starts); what the points stage should do for
-  objects with plain materials (VGGT's cameras fail on the plain skateboard and lamp and work once a texture is
-  painted on).
+- **For Prof. Zhong, at the meeting:** MeshFlow retraining (`docs/meshflow_training_plan.md` section 7); colour
+  alignment as a remeshing step (resample the surface with the colour boundaries the vertices found as constraints)
+  rather than vertex motion: every sliding variant degrades the mesh, and item B shows connectivity updates with the
+  vertices fixed do not rescue it; pose refinement during training (the appearance gain and the small refinement of
+  good starts need exact cameras); what the points stage should do for objects with plain materials (VGGT's cameras
+  fail on the plain skateboard and lamp and work once a texture is painted on).
 - **For Fahad:**
-  - min_views 2 for the next round? (Proposed: outliers 21% -> 8%, MeshFlow start Chamfer 6.09 -> 4.86, for 3 points
-    of uncovered surface. Expected side effect: Route A's cleaning gain on TSDF starts shrinks, since min_views 2
-    removes floaters before MeshFlow.)
-  - a5 as the default variant from now on? (c5 cleans more but fails the flip rule on ShapeNet; you asked to keep
-    both through step 3.)
-  - e5 on ShapeNet anyway, for the colour effect on real materials? (Not run: the plan's condition is not met.)
+  - Step 2's rule for methods that change the faces: ball pivoting passes its letter (folds on 1.6% of faces, Chamfer
+    x1.04) with holes over half the area. Add a clause (e.g. area / start >= 0.9 and no new boundary edges) before
+    such methods are compared again? Until then I do not count it as a pass.
+  - e5 on ShapeNet anyway, for the colour effect on real materials? (Still not run: neither (e) nor item B meets the
+    condition.)
+  - The meeting page was built before your 08:15 decisions: it still calls min_views 2 "proposed" and lists a5 or c5
+    as a question for Prof. Zhong (section 7 is new). Say if those lines should change before 1 pm.
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
