@@ -36,8 +36,9 @@ from photo2mesh.mesh.connectivity import edge_folds, interior_edges  # noqa: E40
 
 SHAPES = {"patch": "thingi_105924_patch", "control": "thingi_105924"}
 STARTS = ("tsdf", "gtref")
-ROWS = ("start", "e5nf", "e5nf-flip", "e5nf-bpa", "e5nfF", "e5nfFt", "a5")
-TRAINED = ("e5nfF", "e5nfFt")          # flips every 500 iterations during training (V fixed at each pass); + in-surface smoothing
+ROWS = ("start", "e5nf", "e5nf-flip", "e5nf-bpa", "e5nfF", "e5nfF100", "e5nfFt", "a5")
+TRAINED = ("e5nfF", "e5nfF100", "e5nfFt")  # flips during training every 500 / 100 iterations (V fixed at each pass);
+                                           # every 500 + in-surface smoothing kappa_t 0.5
 
 
 def area(v: np.ndarray, f: np.ndarray) -> float:
@@ -147,6 +148,38 @@ def main() -> None:
     write_report(Path(args.out), R, effect, effect_nf)
 
 
+LABELS = {"start": "start mesh", "e5nf": "e5nf as trained (sliding free, no guard)",
+          "e5nf-flip": "e5nf, then edge flips (V fixed)", "e5nf-bpa": "e5nf, then ball pivoting (same vertices)",
+          "e5nfF": "e5nf + flips every 500 iterations", "e5nfF100": "e5nf + flips every 100 iterations",
+          "e5nfFt": "e5nf + flips every 500 + in-surface smoothing", "a5": "a5 (main variant)"}
+
+
+def compact_table(R: dict, effect: dict, keys: tuple[str, ...] = ("control/tsdf", "control/gtref")) -> list[str]:
+    """One row per mesh kind: means over the given runs (default: the procedural-texture control, both starts: the
+    runs step 2's geometry rule is defined on); the colour-edge effect per start needs the patch runs too."""
+    L = ["| mesh | runs | faces on >= 2 folds % | fold edges % | area / start | AR >= 10 % | Chamfer after / start | "
+         "NC | F1@0.01 | held-out PSNR | PSNR on object | colour-edge effect (TSDF / GT) |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for k in ROWS:
+        rows = [(key, R[key][k]) for key in keys if key in R and k in R[key]]
+        if not rows:
+            continue
+        def m(f):
+            x = [f(key, r) for key, r in rows]
+            x = [v for v in x if v is not None]
+            return float(np.mean(x)) if x else None
+        def pf(x, n=1, pct=False):
+            return "-" if x is None else (f"{100 * x:.{n}f}" if pct else f"{x:.{n}f}")
+        cd = m(lambda key, r: r["CD"] / R[key]["start"]["CD"])
+        eff = " / ".join(f"{effect[s][k]:+.3f}" if k in effect.get(s, {}) else "-" for s in STARTS)
+        L.append(f"| {LABELS.get(k, k)} | {len(rows)} | {pf(m(lambda key, r: r['faces_two_folds']), 1, True)} | "
+                 f"{pf(m(lambda key, r: r['fold_edges']), 1, True)} | {pf(m(lambda key, r: r['area_over_start']), 2)} | "
+                 f"{pf(m(lambda key, r: r['ar10']), 1, True)} | {pf(cd, 3)} | {pf(m(lambda key, r: r['NC']), 3)} | "
+                 f"{pf(m(lambda key, r: r['F1']), 3)} | {pf(m(lambda key, r: r.get('PSNR')), 2)} | "
+                 f"{pf(m(lambda key, r: r.get('PSNR_fg')), 2)} | {eff} |")
+    return L
+
+
 def write_report(out: Path, R: dict, effect: dict, effect_nf: dict) -> None:
     def p(x, n=1, pct=False):
         return "-" if x is None else (f"{100 * x:.{n}f}" if pct else f"{x:.{n}f}")
@@ -156,7 +189,8 @@ def write_report(out: Path, R: dict, effect: dict, effect_nf: dict) -> None:
          "colour patches in the photos, control = the procedural texture of the same shape.", "",
          "Rows: the start mesh; e5nf as trained (start faces over the moved vertices); e5nf-flip (the same faces after "
          "edge flips: folds first, then the smallest angle); e5nf-bpa (the same vertices triangulated again by ball "
-         "pivoting); a5 for reference. Flipped = faces whose normal reversed against the start (only defined while the "
+         "pivoting); e5nfF / e5nfF100 (e5nf trained again with edge flips every 500 / 100 iterations, the vertices "
+         "fixed at each pass); e5nfFt (every 500, plus in-surface smoothing kappa_t 0.5); a5 for reference. Flipped = faces whose normal reversed against the start (only defined while the "
          "faces are the start's). Fold = an interior edge whose two faces lie on the same side of it along the GT "
          "normal (they overlap). Area / start = surface area over the start mesh's. On boundary = share of the edge "
          "length within 0.5% of a colour boundary after projection on the GT surface (as colour_boundary_check).", ""]
@@ -175,6 +209,8 @@ def write_report(out: Path, R: dict, effect: dict, effect_nf: dict) -> None:
                      f"{r['area_over_start']:.2f} | {p(r['ar10'], 1, True)} | {r['boundary_edges']:,} | "
                      f"{r['nonmanifold_edges']:,} | {r['CD']:.3f} | {r['NC']:.3f} | {r['F1']:.3f} | {p(r.get('PSNR'), 2)} | "
                      f"{p(r.get('PSNR_fg'), 2)} | {r['on_boundary']:.3f} | {p(r['on_boundary_not_fold'], 3)} |")
+    L += ["", "Means over the procedural-texture runs (control, both starts: the runs of step 2's geometry rule); Chamfer "
+          "as after / start; colour-edge effect per start (TSDF / GT, patch minus control):", ""] + compact_table(R, effect)
     L += ["", "Colour-edge effect (on-boundary share, patch minus control; all edges / edges that are not folds):", "",
           "| start | " + " | ".join(ROWS) + " |", "|---|" + "---|" * len(ROWS)]
     for s in STARTS:
