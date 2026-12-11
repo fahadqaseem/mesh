@@ -1,6 +1,23 @@
 # Route A on ShapeNet: vertices frozen vs the best variant of step 2 (2026-12-11)
 
 <!-- interp -->
+**Read this first (hand-written, 11 Dec 03:30).** The generated tables below average all 10 runs per variant,
+including the TSDF starts of the skateboard and the lamp, whose VGGT cameras failed (RMS 2.7 / 2.0 after Sim(3)):
+those start meshes are not the object. They also keep step 2's template labels ("procedural texture"; "Valid: none",
+because the rule is defined on procedural runs); these runs use the objects' own material colours. The means
+without the failed starts (8 runs per variant: 5 GT + 3 TSDF starts) are in `2026-12-11_meeting_summary.md`,
+section 6, and in `docs/experiments.md` (routeA_shapenet entry). The held-out photos were re-rendered in the
+training photos' draw order and every run re-scored (shapenet_heldout_fix entry).
+
+- **TSDF starts (guitar, laptop, bench):** Chamfer a5 x0.59 (4% flipped), c5 x0.40 (19%), E2bg x0.31 (41%): stronger
+  cleaning than on Thingi, but only a5 stays under the 5% flip rule. The gain is shape change (floaters removed):
+  the final meshes barely move under a Sim(3) ICP.
+- **GT starts:** after ICP a5 x0.96, c5 x0.96 (guitar and lamp x0.91-0.93, laptop none): a small refinement Thingi did
+  not show, with GT cameras (VGGT-camera runs: `outputs/routeA_shapenet_vggtcam`).
+- **Appearance, on the object:** E2bg +7.88 dB, a5 +3.16, c5 +1.97 over frozen; held-out whole image E2bg 32.42,
+  c5 26.40, a5 25.96, E1 24.68.
+- **Colour edges:** E2bg puts edges on the material boundaries: +0.05 over the procedural-texture control from the GT
+  starts (guitar, lamp, laptop +0.08 to +0.11; bench +0.01; skateboard -0.05); a5 and c5 none.
 <!-- /interp -->
 
 ## Set-up
