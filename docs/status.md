@@ -1,6 +1,6 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 01:35 (overnight block under way).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 01:36 (session paused at the usage limit; jobs keep running).
 Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
 (slug 5e49d8a2-06f0-4073-80d6-665c234194a2), built from `docs/results/2026-12-11_meeting_summary.md` by
 `scripts/summary_page.py`.
@@ -22,8 +22,11 @@ Job ids and outputs: `docs/experiments.md` → Next up.
    E2bg's colour-edge effect only outside the geometry rule (Chamfer x1.28, NC 0.72, slivers); e5slow is valid with
    no effect left. Not run on ShapeNet.
 4. **TSDF min_views 2 / 3:** 2 of 12 shapes done; the rest waits behind step 3 on purpose (low priority).
-5. **Clean-up before export:** running (43653670).
-6. **Meeting summary:** first version published 01:30; republished as results land. Due 11 am.
+5. **Clean-up before export: done.** Only detached floaters go: a5 + clean-up held-out 27.02 vs c5 27.89, Chamfer
+   x0.83 vs x0.73; on 77949 the floaters are attached and only c5 removes them.
+6. **Meeting summary:** published 01:30, republished 01:32 (version 1796970715-0513). Still to do: regenerate with
+   `scripts/meeting_summary.py` once step 3 lands, run colour_boundary_check on the ShapeNet E2bg runs and their
+   `_proc` controls, fill section 6 in the key points, rebuild with `scripts/summary_page.py`, republish. Due 11 am.
 
 ## What works
 
