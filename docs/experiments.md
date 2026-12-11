@@ -11,7 +11,10 @@ done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries belo
        Submitted 00:39: pipeline 43653647 -> prep 43653648 -> 50 Route A runs (E1, E1bg, c5, a5, E2bg x 2 starts,
        queue 43653649) -> report 43653650 (`docs/results/2026-12-11_routeA_shapenet.md`). Control (same objects,
        procedural texture, E2bg): renders 43653673 -> prep 43653652 -> queue 43653653. Colour-edge effect measured on
-       the GT's own material boundaries (`scripts/colour_boundary_check.py`).
+       the GT's own material boundaries (`scripts/colour_boundary_check.py`, from `labels_tex`: shapenet_labels
+       entry). VGGT's cameras failed on the skateboard and the lamp (RMS 2.7 / 2.0 after Sim(3), 0.03-0.05 on the
+       other three; their points are 100% outliers), so their TSDF-start runs are not the object and stay out of the
+       means; their GT starts are fine.
 2. [~] **Fair-camera check:** E1bg, a5, c5 from the 3 set B TSDF starts with the pipeline's own VGGT cameras (queue
        43653616), and Sim(3)-ICP Chamfer (`scripts/icp_chamfer.py`; step 2's runs done: TSDF starts a5 x0.84 -> x0.90
        after ICP, c5 x0.73 -> x0.78). Report job 43653635 -> `docs/results/2026-12-11_camera_check.md`. Until it is in,
@@ -60,6 +63,24 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  shapenet_labels (step 3: which material each training camera sees, for the colour-edge test)
+Goal: material boundaries on the ShapeNet GT that match what the training photos show.
+Input: the 5 step 3 objects, 24-view rig (`data/scenes_r24/<s>/images_tex`).
+Config: `slurm/shapenet_labels.sbatch` (`render_views.py --labels --check-against`), run inside GPU job 43653616's
+  allocation (CPU queue full). Writes `data/scenes_r24/<s>/labels_tex` (face index + 1 per pixel, 1554 px).
+Result: the first-ray labels drew boundaries across plain surfaces (guitar body, bench slats): ShapeNet models
+  hold coincident faces of different materials (the two draw orders disagree on 86-100% of drawn pixels, part
+  ids; the lamp holds a full textured copy of itself), and which one shows depends on pyrender's draw order, a set
+  order that changes between processes (a fresh render differs from the training photo on 0-15% of pixels; the
+  laptop's palm rest turns yellow). Labels in two opposite orders, each pixel taking the order whose photo matches
+  the training photo: residual mismatch 0.03% (skateboard), 0.41% (laptop), 0.10% (lamp), 0.63% (bench), 1.81%
+  (guitar) of pixels in the worst view (means 0.01-0.57%). Overlays (`outputs/tmp/mb_check/`) now put boundaries
+  on the visible colour changes only.
+Notes: per-part labels were not enough (a textured part carries several colours); labels are per face, as
+  `colour_boundary_check.material_colour_mesh` stacks them (face counts checked). An earlier code-colour encoding
+  failed (pyrender's unlit output is not the vertex colour: white comes out at 148), hence black/white bit planes.
+Next: colour_boundary_check on the step 3 runs when they land.
 
 ### 2026-12-11  routeA_normal_smoothing (plan of 11 Dec, item 3: (e) normal-part smoothing with a fold guard)
 Goal: keep E2bg's colour-edge effect (edges sliding onto colour boundaries) without its 44% flipped faces: the
