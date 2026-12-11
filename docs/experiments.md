@@ -12,7 +12,8 @@ done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries belo
        queue 43653649) -> report 43653650 (`docs/results/2026-12-11_routeA_shapenet.md`). Control (same objects,
        procedural texture, E2bg): renders 43653673 -> prep 43653652 -> queue 43653653. Colour-edge effect measured on
        the GT's own material boundaries (`scripts/colour_boundary_check.py`, from `labels_tex`: shapenet_labels
-       entry). VGGT's cameras failed on the skateboard and the lamp (RMS 2.7 / 2.0 after Sim(3), 0.03-0.05 on the
+       entry). Held-out photos re-rendered in the training draw order and the runs re-scored (shapenet_heldout_fix
+       entry: the first ones showed other materials). VGGT's cameras failed on the skateboard and the lamp (RMS 2.7 / 2.0 after Sim(3), 0.03-0.05 on the
        other three; their points are 100% outliers), so their TSDF-start runs are not the object and stay out of the
        means; their GT starts are fine.
 2. [x] **Fair-camera check:** done (camera_check entry). With VGGT cameras the TSDF-start gains hold (a5 x0.87,
@@ -63,6 +64,37 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  shapenet_heldout_fix (step 3: held-out photos in the training photos' draw order; runs re-scored)
+Goal: ShapeNet's on-object PSNR came out at 12-15 dB (Thingi 23-27). Cause: the held-out photos
+  (`data/scenes_heldout/<s>/images_tex`) were rendered by another process than the training photos, and pyrender
+  resolves coinciding faces of different materials by a per-process set order: the guitar's headstocks are red in the
+  training photos and black in the held-out ones, the laptop's palm rest grey and yellow, its screen grey and white.
+  No run can reproduce materials it never saw.
+Input: the 5 step 3 objects; `labels_tex` (shapenet_labels entry); the 36 finished Route A runs.
+Config: `scripts/shapenet_consistent_heldout.py` via `slurm/shapenet_heldout_fix.sbatch` (in job 43653757's
+  allocation, 02:33-02:35): face-index renders of the training views in two opposite draw orders; where they differ,
+  labels_tex says which part showed in the training photo (a vote); a topological sort of the votes gives the part
+  order; the held-out views are drawn in it (old ones in `images_tex_v1`) and copied into the prepared scene.
+  `scripts/rescore_heldout.py` via `slurm/heldout_rescore.sbatch` (job 43653761's allocation, 02:35-02:42): the runs'
+  gt copies swapped (`results_heldout_v1.json` keeps the old scores), TS+'s metrics.py on the saved renders.
+Result: the recovered order reproduces the training photos.
+  | object | parts | part pairs with ties | training views vs training photos, pixels off (max) | held-out pixels changed |
+  |---|---|---|---|---|
+  | guitar | 79 | 68 | 0.000% | 0.8-5.7% |
+  | skateboard | 14 | 16 | 0.000% | 0.06-0.6% |
+  | laptop | 18 | 25 | 0.41% (mean 0.07%) | 13-28% |
+  | lamp | 14 | 29 | 0.001% | 0.00% |
+  | bench | 138 | 146 | 0.015% | 3.8-10.4% |
+  Held-out PSNR before -> after (GT start): guitar E1 22.85 -> 29.38, E2bg 24.42 -> 36.63, c5 23.99 -> 32.67; laptop
+  E1 15.56 -> 23.10, E2bg 16.00 -> 30.53, c5 15.79 -> 25.94; skateboard E1 28.38 -> 28.34; lamp unchanged. Means over
+  the runs kept (failed TSDF starts out), 38 of 50 runs: held-out / on the object, E1 25.79 / 17.04, E2bg 33.04 / 25.11
+  (+6.52 on the object), a5 27.00 / 21.31 (+2.72), c5 27.41 / 20.16 (+1.89).
+Notes: the test photos play no part in training and TS+'s gt copies are byte-identical to the scene's photos, so the
+  re-scoring is exact. train.log's held-out curve of runs trained before 02:35 is still against the first photos;
+  render.py re-reads the scene, so every run rendered after 02:35 is scored against the new photos directly. Thingi
+  scenes are one mesh each (no cross-part ties), so step 1 and 2 numbers are unaffected.
+Next: re-run `slurm/heldout_rescore.sbatch` once the queue is empty (no-op if nothing is stale); final report.
 
 ### 2026-12-11  cleanup (plan of 11 Dec, item 5: clean-up before export; "a5 + clean-up" as a variant)
 Goal: test "c5's lead comes from collapsing floaters": drop zero-area faces and pieces under 1% of the area from the
