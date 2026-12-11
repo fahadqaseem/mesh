@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 import trimesh
 from scipy.spatial import cKDTree
 
@@ -37,16 +38,17 @@ from photo2mesh.eval.protocol import unit_cube_transform  # noqa: E402
 from photo2mesh.io import load_mesh  # noqa: E402
 
 
-def material_colour_mesh(scene: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def material_colour_mesh(scene: Path, with_parts: bool = False):
     """GT mesh of a ShapeNet scene with each face's material colour (sRGB in [0, 1]), in the GT frame: the parts of the
     source file under gt_transform.json's normalisation, coloured as scripts/render_views.py --texture original draws
-    them (render_views.baked_copy)."""
+    them (render_views.baked_copy). with_parts: also each face's part index, in the order render_views --labels
+    numbers the parts."""
     from render_views import baked_copy
     meta = json.loads((scene / "gt_transform.json").read_text())
     m = np.eye(4)
     m[:3, :3] = meta["scale"] * np.asarray(meta["rotation"])
     m[:3, 3] = -meta["scale"] * np.asarray(meta["centre_after_rotation"])
-    V, F, C, off = [], [], [], 0
+    V, F, C, P, off = [], [], [], [], 0
     for geom in trimesh.load(meta["source_mesh"], force="scene").dump(concatenate=False):
         if not isinstance(geom, trimesh.Trimesh) or not len(geom.faces):
             continue
@@ -56,7 +58,10 @@ def material_colour_mesh(scene: Path) -> tuple[np.ndarray, np.ndarray, np.ndarra
         V.append(np.asarray(b.vertices, np.float64))
         F.append(np.asarray(b.faces, np.int64) + off)
         C.append(np.asarray(b.visual.face_colors, np.float64)[:, :3] / 255.0)
+        P.append(np.full(len(b.faces), len(P), np.int64))
         off += len(b.vertices)
+    if with_parts:
+        return np.vstack(V), np.vstack(F), np.vstack(C), np.concatenate(P)
     return np.vstack(V), np.vstack(F), np.vstack(C)
 
 
@@ -90,6 +95,18 @@ def material_boundary(scene: Path, n: int = 1_000_000, k: int = 8, min_de: float
     from gt_regions import project
     V, F, C = material_colour_mesh(scene)
     lab_f = colour_labels(C, min_de)
+    # Which material a camera sees: from the face-index images of render_views.py --labels when the scene has them
+    # (labels_tex/), else from the first ray hit. ShapeNet models often hold coincident faces of different materials
+    # (11 Dec: on 13-100% of the drawn pixels of the five step 3 objects); a ray picks one of them arbitrarily, the
+    # renderer the one it draws first, so only the label images, matched to the photos, agree with them (the ray
+    # labels drew boundaries across the guitar's plain body and the bench's slats).
+    lab_dir = scene / "labels_tex"
+    poses = np.load(scene / "gt_cam_poses.npy")
+    use_labels = lab_dir.is_dir() and all((lab_dir / f"view_{k:03d}.png").exists() for k in range(len(poses)))
+    if use_labels:
+        n_lab = json.loads((lab_dir / "render.json").read_text()).get("label_check", {}).get("faces")
+        if n_lab != len(F):
+            raise SystemExit(f"{lab_dir}: labels index {n_lab} faces, the material mesh has {len(F)}: render again")
     p, fi = trimesh.sample.sample_surface(trimesh.Trimesh(V, F, process=False), n, seed=seed)
     sc = o3d.t.geometry.RaycastingScene()
     sc.add_triangles(o3d.core.Tensor(V.astype(np.float32)), o3d.core.Tensor(F.astype(np.uint32)))
@@ -97,9 +114,9 @@ def material_boundary(scene: Path, n: int = 1_000_000, k: int = 8, min_de: float
     size = int(meta["size"])
     f = (size / 2) / np.tan(np.deg2rad(meta["yfov_deg"]) / 2)
     votes = np.zeros((len(p), int(lab_f.max()) + 1), np.int32)
-    for c2w in np.load(scene / "gt_cam_poses.npy"):
+    for k, c2w in enumerate(poses):
         c = c2w[:3, 3]
-        _, _, ins = project(p, c, c2w[:3, :3].T, f, size)
+        u, v, ins = project(p, c, c2w[:3, :3].T, f, size)
         idx = np.flatnonzero(ins)
         d = p[idx] - c
         dist = np.linalg.norm(d, axis=1)
@@ -107,7 +124,17 @@ def material_boundary(scene: Path, n: int = 1_000_000, k: int = 8, min_de: float
                                            .astype(np.float32)))
         t, prim = ans["t_hit"].numpy(), ans["primitive_ids"].numpy().astype(np.int64)
         vis = np.isfinite(t) & (np.abs(t - dist) < tol)
-        np.add.at(votes, (idx[vis], lab_f[prim[vis]]), 1)
+        if use_labels:
+            L = np.asarray(Image.open(lab_dir / f"view_{k:03d}.png").convert("RGB"), np.int64)
+            code = L[..., 0] + 256 * L[..., 1] + 65536 * L[..., 2]       # face index + 1, 0 = none
+            r = code.shape[1] / size                                      # label images are at the supersampled size
+            iu = np.clip((u[idx] * r).astype(np.int64), 0, code.shape[1] - 1)
+            iv = np.clip((v[idx] * r).astype(np.int64), 0, code.shape[0] - 1)
+            q = code[iv, iu] - 1
+            ok = vis & (q >= 0) & (q < len(lab_f))
+            np.add.at(votes, (idx[ok], lab_f[q[ok]]), 1)
+        else:
+            np.add.at(votes, (idx[vis], lab_f[prim[vis]]), 1)
     seen = votes.sum(1) > 0
     q, lab_p = p[seen], votes[seen].argmax(1)
     _, nb = cKDTree(q).query(q, k=k + 1)
@@ -116,7 +143,8 @@ def material_boundary(scene: Path, n: int = 1_000_000, k: int = 8, min_de: float
     keep = (i < j) & (lab_p[i] != lab_p[j])
     bp = 0.5 * (q[i[keep]] + q[j[keep]])
     own = lab_f[fi][seen]
-    info = {"colour_groups": int(lab_f.max()) + 1, "seen_share": float(seen.mean()),
+    info = {"labels": "render (labels_tex)" if use_labels else "first ray hit",
+            "colour_groups": int(lab_f.max()) + 1, "seen_share": float(seen.mean()),
             "visible_differs_from_own_share": float((own != lab_p).mean()), "boundary_points": int(len(bp)),
             "visible_group_shares": [float(x) for x in np.bincount(lab_p, minlength=votes.shape[1]) / len(lab_p)]}
     return bp, info

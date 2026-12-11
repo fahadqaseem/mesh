@@ -208,6 +208,9 @@ def camera_section() -> list[str]:
 
 
 # --------------------------------------------------------------------------------------------------- 6. ShapeNet
+CAM_OK = 0.5        # VGGT camera RMS (render cameras 3.0 away) above which a TSDF start is not the object
+
+
 def shapenet_section() -> list[str]:
     picks = [l.split("\t")[0] for l in Path("configs/shapenet_shapes.txt").read_text().splitlines()
              if l.strip() and not l.startswith("#")]
@@ -223,11 +226,28 @@ def shapenet_section() -> list[str]:
          f"Objects (the screen's pick, 83 of 800 candidates in 10 categories eligible): {', '.join(names)}. "
          f"Route A runs finished: {n_done} of {len(done)} (E1, E1bg, E2bg, a5, c5 x 2 starts); control runs "
          f"(procedural texture, E2bg): {n_ctrl} of {len(ctrl)}.", ""]
+    # the pipeline's own cameras and points per object: a TSDF start whose VGGT cameras did not fit the render
+    # cameras is not the object, and its runs stay out of the means below
+    cam = {}
+    rows = ["| object | VGGT cameras vs render cameras: RMS after Sim(3) | points: Chamfer x100 | points within 0.02 % | "
+            "MeshFlow start (TSDF): Chamfer x100 | TSDF start used |", "|---|---|---|---|---|---|"]
+    for p_, n_ in zip(picks, names):
+        e = jload(f"outputs/{p_}_v24/eval/points_v1.json")
+        cam[p_] = e.get("camera_rms") if e else None
+        st = next((done[(p_, "tsdf", v)]["before"]["CD"] for v in variants if done[(p_, "tsdf", v)]), None)
+        rows.append(f"| {n_} | {f(cam[p_], 3)} | {f(e and e.get('CD'), 1)} | "
+                    f"{f(e.get('P@0.02'), 0, 100) if e else PENDING} | "
+                    f"{f(st, 1) if st is not None else PENDING} | "
+                    f"{PENDING if cam[p_] is None else ('yes' if cam[p_] <= CAM_OK else '**no**: cameras failed')} |")
+    L += ["Cameras sit 3.0 from the object; on set B the mapped VGGT cameras are within 0.05 RMS.", ""] + rows + [""]
+
+    def ok(s_: str, i_: str) -> bool:
+        return i_ != "tsdf" or (cam.get(s_) is not None and cam[s_] <= CAM_OK)
     if n_done:
         L += ["| variant | PSNR on the object | gain on the object | held-out PSNR | Chamfer after / before: TSDF | GT | "
               "flipped % | edge length on a material boundary: before / after |", "|---|---|---|---|---|---|---|---|"]
         for v in variants:
-            keys = [(s, i) for s in picks for i in INPS if done[(s, i, v)]]
+            keys = [(s, i) for s in picks for i in INPS if done[(s, i, v)] and ok(s, i)]
             if not keys:
                 L.append(f"| {VARIANTS[v][0]} | {PENDING} | | | | | | |")
                 continue
@@ -238,7 +258,7 @@ def shapenet_section() -> list[str]:
             cb = [jload(root / s / f"{i}_{v}" / "colour_boundary.json") for s, i in keys]
             cb = [c for c in cb if c]
             cd = {i: mean([done[(s, i, v)]["after"]["CD"] / done[(s, i, v)]["before"]["CD"] for s in picks
-                           if done[(s, i, v)]]) for i in INPS}
+                           if done[(s, i, v)] and ok(s, i)]) for i in INPS}
             L.append(f"| {VARIANTS[v][0]} ({len(keys)}) | {f(mean(fg.values()))} | {f(mean(g), sign=True)} | "
                      f"{f(mean([done[k + (v,)].get('PSNR') for k in keys]))} | {f(cd['tsdf'], 3)} | {f(cd['gtref'], 3)} | "
                      f"{f(mean([done[k + (v,)]['flipped_share'] for k in keys]), 1, 100)} | "
@@ -249,7 +269,7 @@ def shapenet_section() -> list[str]:
             for i in INPS:
                 a = jload(root / s / f"{i}_E2bg" / "colour_boundary.json")
                 b = jload(root / f"{s}_proc" / f"{i}_E2bg" / "colour_boundary.json")
-                if a and b:
+                if a and b and ok(s, i):
                     pairs.append(a["edge_length_on_boundary_after"] - b["edge_length_on_boundary_after"])
         L += ["", "Colour-edge effect of free vertices (E2bg) on real material colours, own colours minus the control "
               f"(same object, procedural texture), on the material boundaries: {f(mean(pairs), 3, sign=True)}"

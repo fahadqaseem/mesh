@@ -232,6 +232,41 @@ def two_sided(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
     return trimesh.Trimesh(mesh.vertices, faces, process=False)
 
 
+def label_mesh(drawn: trimesh.Trimesh, first: int, n_faces: int, group: int):
+    """pyrender mesh of `drawn` (a part as the photos draw it: n_faces faces, then their reversed copies with
+    --two-sided) for bit group `group` of --labels: face j carries index first + (j mod n_faces), and its bits
+    3 group, 3 group + 1, 3 group + 2 become black or white R, G, B. Only black and white, so the unlit pass decodes
+    whatever pyrender's shading and output curve do to the levels in between."""
+    import pyrender
+    t = trimesh.Trimesh(drawn.vertices, drawn.faces, process=False)
+    t.visual = trimesh.visual.ColorVisuals(t, face_colors=label_face_colours(len(drawn.faces), first, n_faces, group))
+    return pyrender.Mesh.from_trimesh(t, smooth=False)
+
+
+def label_face_colours(n_drawn: int, first: int, n_faces: int, group: int) -> np.ndarray:
+    """RGBA (uint8) per drawn face for label_mesh: bits 3 group .. 3 group + 2 of first + (j mod n_faces), 0 or 255."""
+    index = first + np.arange(n_drawn) % n_faces
+    bits = np.stack([(index >> (3 * group + c)) & 1 for c in range(3)], 1)
+    return np.concatenate([255 * bits, np.full((n_drawn, 1), 255)], 1).astype(np.uint8)
+
+
+def set_draw_order(renderer, reverse: bool) -> None:
+    """pyrender draws mesh nodes in the iteration order of a set (renderer._sorted_mesh_nodes: equal distances, as all
+    our nodes sit at the origin), so faces that coincide resolve by an order that changes between processes.
+    reverse=True draws them in the opposite order (within the solid and the transparent group)."""
+    r = renderer._renderer
+    if not hasattr(r, "_p2m_sorted"):
+        r._p2m_sorted = r._sorted_mesh_nodes
+    if not reverse:
+        r._sorted_mesh_nodes = r._p2m_sorted
+        return
+
+    def reversed_nodes(scene):
+        nodes = r._p2m_sorted(scene)
+        return [n for n in nodes if not n.mesh.is_transparent][::-1] + [n for n in nodes if n.mesh.is_transparent][::-1]
+    r._sorted_mesh_nodes = reversed_nodes
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mesh", required=True)
@@ -254,6 +289,17 @@ def main() -> None:
     ap.add_argument("--refine", choices=["size", "edges"], default="size",
                     help="subdivision for --texture procedural: size (trimesh subdivide_to_size, the Thingi10K renders) "
                          "or edges (split only long edges: meshes with long thin faces, ShapeNet)")
+    ap.add_argument("--labels", action="store_true",
+                    help="with --texture original and --check-against: write face-index images instead of photos: "
+                         "RGB PNG at size x supersample, pixel = R + 256 G + 65536 B = 1 + index of the face the "
+                         "photos show among the faces of all parts as drawn (baked_copy, in file order; colour_"
+                         "boundary_check.material_colour_mesh stacks them the same way), 0 = background "
+                         "(scripts/colour_boundary_check.py reads them for ShapeNet's material boundaries). Faces that coincide resolve by a draw order that changes between "
+                         "processes, so each view is drawn in two opposite orders, as labels (unlit, black/white bit "
+                         "planes, label_mesh) and as photos, and each pixel takes the order whose photo matches the "
+                         "photo in --check-against; render.json records how well the better order matches")
+    ap.add_argument("--check-against", default="",
+                    help="with --labels: folder of the photos the labels belong to (the scene's images_tex)")
     ap.add_argument("--two-sided", action="store_true",
                     help="draw every face with both windings (meshes with inconsistent winding, e.g. ShapeNet)")
     ap.add_argument("--poses-name", default="gt_cam_poses.npy",
@@ -272,6 +318,11 @@ def main() -> None:
     mesh = trimesh.load(args.mesh, force="mesh")
     transform = normalise(mesh, args.up)
     scene = pyrender.Scene(bg_color=[1.0, 1.0, 1.0, 1.0], ambient_light=[args.ambient] * 3)
+    seg = []                                  # --labels: (node, photo mesh, drawn trimesh, first face index, faces)
+    if args.labels and not args.check_against:
+        raise SystemExit("--labels needs --check-against: the photos decide which of two coinciding faces shows")
+    if args.labels and args.texture != "original":
+        raise SystemExit("--labels needs --texture original")
     if args.texture == "original":
         # same normalisation applied to every textured part of the file, so the render matches gt_normalized.ply
         src = trimesh.load(args.mesh, force="scene")
@@ -279,10 +330,18 @@ def main() -> None:
         m[:3, :3] = transform["scale"] * np.asarray(transform["rotation"])
         m[:3, 3] = -transform["scale"] * np.asarray(transform["centre_after_rotation"])
         for geom in src.dump(concatenate=False):
+            if not isinstance(geom, trimesh.Trimesh) or not len(geom.faces):   # as colour_boundary_check reads them
+                continue
             g = geom.copy()
             g.apply_transform(m)
             part = baked_copy(g)
-            scene.add(pyrender.Mesh.from_trimesh(two_sided(part) if args.two_sided else part, smooth=False))
+            drawn = two_sided(part) if args.two_sided else part
+            node = scene.add(pyrender.Mesh.from_trimesh(drawn, smooth=False))
+            if args.labels:
+                first = seg[-1][3] + seg[-1][4] if seg else 1             # 0 is the background
+                seg.append((node, node.mesh, drawn, first, len(part.faces)))
+        if args.labels and seg[-1][3] + seg[-1][4] >= 2 ** 24:
+            raise SystemExit(f"--labels codes 2^24 - 1 faces, the parts have {seg[-1][3] + seg[-1][4] - 1}")
     else:
         render_mesh = (textured_copy(mesh, args.seed, refine=args.refine) if args.texture == "procedural" else
                        patched_copy(mesh, args.seed, args.patch_cells) if args.texture == "patches" else mesh)
@@ -306,7 +365,55 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     elevations = [float(e) for e in args.elevations.split(",")]
     poses = multi_ring_poses(args.n, elevations, radius=3.0, offset_deg=args.azimuth_offset)
-    for i, pose in enumerate(poses):
+    label_info = {}
+    if args.labels:
+        ref = [np.asarray(Image.open(Path(args.check_against) / f"view_{i:03d}.png").convert("RGB"), np.int16)
+               for i in range(len(poses))]
+        n_groups = max(1, int(np.ceil(np.log2(seg[-1][3] + seg[-1][4]) / 3)))   # 3 bits per render
+        idx = {}                                        # (order, view) -> face index + 1 at size x ss
+        diff = {}                                       # (order, view) -> photo difference to ref, per pixel
+        for rev in (False, True):
+            set_draw_order(renderer, rev)
+            for g in range(n_groups):                   # labels: unlit, black background, no light
+                for node, _, drawn, first, n_faces in seg:
+                    node.mesh = label_mesh(drawn, first, n_faces, g)   # same nodes: the photo meshes' draw order
+                scene.ambient_light, scene.bg_color = np.ones(3), np.array([0.0, 0.0, 0.0, 1.0])
+                for i, pose in enumerate(poses):
+                    cam_node = scene.add(cam, pose=pose)
+                    bits = renderer.render(scene)[0][..., :3] > 127
+                    plane = sum(bits[..., c].astype(np.uint32) << (3 * g + c) for c in range(3))
+                    idx[rev, i] = plane if g == 0 else idx[rev, i] | plane
+                    scene.remove_node(cam_node)
+            for node, photo_mesh, *_ in seg:            # photos, lit as the training photos were
+                node.mesh = photo_mesh
+            scene.ambient_light, scene.bg_color = np.full(3, args.ambient), np.array([1.0, 1.0, 1.0, 1.0])
+            for i, pose in enumerate(poses):
+                cam_node = scene.add(cam, pose=pose)
+                light = scene.add(pyrender.DirectionalLight(intensity=args.light), pose=pose)
+                diff[rev, i] = np.abs(encode(down(renderer.render(scene)[0]))[..., :3].astype(np.int16) - ref[i]).max(-1)
+                scene.remove_node(cam_node)
+                scene.remove_node(light)
+        set_draw_order(renderer, False)
+        ties, rev_share, resid, resid_fwd = [], [], [], []
+        for i in range(len(poses)):
+            use_rev = diff[True, i] < diff[False, i]     # per output pixel: the order whose photo matches ref
+            up = np.repeat(np.repeat(use_rev, ss, 0), ss, 1)
+            lab = np.where(up, idx[True, i], idx[False, i]).astype(np.uint32)
+            Image.fromarray(np.stack([(lab >> s_) & 255 for s_ in (0, 8, 16)], -1).astype(np.uint8)).save(
+                out / f"view_{i:03d}.png")
+            drawn_px = (idx[False, i] > 0) | (idx[True, i] > 0)
+            ties.append(float((idx[False, i] != idx[True, i])[drawn_px].mean()))
+            rev_share.append(float(up[drawn_px].mean()))
+            resid.append(float((np.minimum(diff[False, i], diff[True, i]) > 2).mean()))
+            resid_fwd.append(float((diff[False, i] > 2).mean()))
+        label_info = {"against": args.check_against, "faces": int(seg[-1][3] + seg[-1][4] - 1), "bit_groups": n_groups,
+                      "tie_share_max": max(ties), "reversed_share_max": max(rev_share),
+                      "photo_mismatch_one_order_max": max(resid_fwd), "photo_mismatch_resolved_max": max(resid),
+                      "photo_mismatch_resolved_mean": float(np.mean(resid))}
+        print(f"[render] labels: coinciding faces on up to {100 * max(ties):.2f}% of drawn pixels; photos differ from "
+              f"{args.check_against} on up to {100 * max(resid_fwd):.2f}% of pixels in one draw order, "
+              f"{100 * max(resid):.3f}% with the better order per pixel (mean {100 * np.mean(resid):.3f}%)")
+    for i, pose in enumerate([] if args.labels else poses):
         cam_node = scene.add(cam, pose=pose)
         light = scene.add(pyrender.DirectionalLight(intensity=args.light), pose=pose)
         color = down(renderer.render(scene)[0])
@@ -325,12 +432,15 @@ def main() -> None:
 
     scene_dir = out.parent
     np.save(scene_dir / args.poses_name, np.stack(poses))
-    folder_meta = {"texture": args.texture, "refine": args.refine, "seed": args.seed, "poses": args.poses_name, "supersample": ss,
+    folder_meta = {"texture": args.texture, "labels": bool(args.labels), "parts": len(seg) or None,
+                   "refine": args.refine, "seed": args.seed, "poses": args.poses_name, "supersample": ss,
                    "srgb": bool(args.srgb), "light": args.light, "ambient": args.ambient, "renderer": f"pyrender {pyrender.__version__}, PyOpenGL platform "
                    f"{os.environ.get('PYOPENGL_PLATFORM', 'default')}",
                    "elevations": elevations, "views_per_ring": args.n, "azimuth_offset_deg": args.azimuth_offset}
     if args.texture == "patches":
         folder_meta["patch_cells"] = args.patch_cells
+    if label_info:
+        folder_meta["label_check"] = label_info
     if args.poses_name != "gt_cam_poses.npy":                     # extra views of an existing scene
         (out / "render.json").write_text(json.dumps(folder_meta, indent=2))
         print(f"[render] {len(poses)} views ({args.texture}) -> {out}, poses {scene_dir / args.poses_name}")
