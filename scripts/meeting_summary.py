@@ -220,7 +220,7 @@ def shapenet_section() -> list[str]:
     n_ctrl = sum(e is not None for e in ctrl.values())
     S = jload("outputs/routeA_shapenet_summary.json") or {}
     L = ["## 6. ShapeNet (step 3): own material colours", "",
-         f"Objects (the screen's pick, 82 of 800 candidates in 10 categories eligible): {', '.join(names)}. "
+         f"Objects (the screen's pick, 83 of 800 candidates in 10 categories eligible): {', '.join(names)}. "
          f"Route A runs finished: {n_done} of {len(done)} (E1, E1bg, E2bg, a5, c5 x 2 starts); control runs "
          f"(procedural texture, E2bg): {n_ctrl} of {len(ctrl)}.", ""]
     if n_done:

@@ -5,7 +5,7 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 ## Next up
 Plan of 11 Dec (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order. Steps 1 and 2 of the plan of 10 Dec are
 done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries below).
-1. [~] **Step 3, ShapeNet** on the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 82 of
+1. [~] **Step 3, ShapeNet** on the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 83 of
        800 candidates (10 categories x 80) eligible; picked guitar, skateboard, laptop, lamp, bench
        (`configs/shapenet_shapes.txt`; MeshFlow training must drop them: `configs/eval_exclusion_shapenet.txt`).
        Submitted 00:39: pipeline 43653647 -> prep 43653648 -> 50 Route A runs (E1, E1bg, c5, a5, E2bg x 2 starts,
@@ -60,6 +60,47 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  icp_chamfer (plan of 11 Dec, item 2, part 1: step 2's runs scored after a Sim(3) ICP alignment)
+Goal: how much of the TSDF-start Chamfer gain of a5 / c5 (x0.84 / x0.73) is only a frame (pose, scale) correction.
+Input: step 2's E1bg, a5 and c5 runs of the 3 set B shapes, both starts (18 runs).
+Config: `scripts/icp_chamfer.py` (job 43653622, CPU): 50k mesh samples -> 100k GT samples, trimmed ICP with scale
+  (`photo2mesh.eval.align.icp_sim3`, trim 0.9); start and final mesh each aligned on their own, then protocol v1.
+  Output `outputs/icp_chamfer_routeA2.json`.
+Result: Chamfer after / before, as is -> after ICP:
+  - TSDF starts: a5 105924 0.875 -> 0.939, 697228 0.881 -> 0.934, 77949 0.775 -> 0.830 (mean 0.844 -> 0.901);
+    c5 0.861 -> 0.914, 0.863 -> 0.909, 0.470 -> 0.528 (mean 0.731 -> 0.784).
+  - GT starts: a5 mean 1.014 -> 1.049, c5 1.008 -> 1.042 (all six runs >= 1.024 after ICP).
+  - ICP on the start meshes is near identity (scale 0.97-0.99, rotation 0.2-0.8 deg, shift 0.2-1.2%), except
+    77949's TSDF start: scale 0.81, 2.6 deg, 10% shift. Its floaters are more than the 10% the trim drops and pull
+    the fit; once c5 has removed them, the final mesh's ICP is near identity again (0.95, 0.8 deg, 2.9%).
+Notes: after ICP about a third of a5's TSDF-start gain and a fifth of c5's is gone (half and a third on the two
+  shapes without the floater problem); the rest is shape change beyond a similarity. ICP with scale also removes
+  MeshFlow's size bias (its meshes are ~4% too large; ICP scale ~0.98 even on the GT starts), which TS+ with GT
+  cameras partly corrects. From the GT starts both end slightly further from the surface after ICP: no refinement.
+  The VGGT-camera runs (part 2, camera_check entry) test the cameras directly.
+Next: camera_check report (job 43653635).
+
+### 2026-12-11  shapenet_prep (step 3 prep on the glTF copy of ShapeNet: download, screen, render)
+Goal: 5 ShapeNet objects with real material colours for step 3 (plan of 10 Dec; plan of 11 Dec, item 1).
+Input: `ShapeNet/shapenetcore-gltf` at d3e10fa344251d791219519742fc552a2e2be153 (the approval covers this repo, not
+  `ShapeNet/ShapeNetCore`, which still answers "not in the authorized list"); 10 synsets x 80 models (seed 0):
+  bench, camera, faucet, guitar, lamp, laptop, mug, pistol, rocket, skateboard.
+Config: `sbatch slurm/shapenet_prep.sbatch` (job 43653609, mdt12, CPU, 00:26-00:37): `scripts/shapenet_gltf_download.py`
+  (337 s), `scripts/shapenet_screen.py` one process per synset, then `--merge`; renders by `prep_dataset.py` (24-view
+  rig and 8 held-out views, `--preset grid --masks`, own materials drawn opaque, two-sided). Screen rule as fixed on
+  10 Dec (>= 3 colour groups, CIELAB dE >= 25 apart, each >= 5% of the area; enclosed surface <= 1%), plus one new
+  rule: transparent materials (alpha < 242/255) on at most 1% of the area, since the renders draw them opaque.
+Result: 83 of 800 eligible (rejections overlap: fewer than 3 colour groups 602, enclosed > 1% 379, transparent > 1%
+  110). Eligible per synset: skateboard 25, guitar 22, laptop 21, bench 6, rocket 5, camera 2, lamp 2, faucet, mug
+  and pistol 0. Pick (best per synset by colour groups, then unseen share; the top 5 synsets): guitar e0d17200,
+  skateboard e7c330f4, laptop 3e9af28e, lamp 4ac2d95b, bench 1bace34d (`configs/shapenet_shapes.txt`; appended to
+  `configs/eval_exclusion_shapenet.txt`). 240 (lamp) to 36,900 (guitar) faces; none watertight.
+Notes: the glTF materials are flat PBR colours, no textures. The per-synset passes ranked an unseen share of exactly
+  0.0 last (`or 1.0`); the merge read the CSV as text and ranked right, so the picks are unaffected (fixed). The
+  procedural control renders needed a new subdivision (`render_views.py --refine edges`): trimesh's subdivide_to_size
+  blew the guitar's slivers up to a 7.2 GB vertex buffer (43653651); with edges it is 4.3M faces (43653673).
+Next: step 3 runs (routeA_shapenet entry, to come).
 
 ### 2026-12-10  routeA2 (step 2 of the plan of 10 Dec: Route A variants on the 24-view rig)
 - Goal: every option of the plan on the same set B shapes, with the 24-view rig and both start meshes, plus one shape
