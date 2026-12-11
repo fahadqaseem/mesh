@@ -72,7 +72,8 @@ Result (mean of 3; GT cameras -> VGGT cameras): mapped pose error 0.02-0.09 RMS 
   - Chamfer after / before: a5 0.843 -> 0.866, c5 0.731 -> 0.752; after ICP a5 0.901 -> 0.898, c5 0.783 -> 0.786.
   - PSNR on the object: E1bg 24.90 -> 23.74, a5 26.87 -> 24.32, c5 26.73 -> 24.03 (gain over frozen +1.97 / +1.83
     -> +0.58 / +0.29 dB); held-out PSNR a5 23.60 -> 22.39, c5 26.36 -> 24.46.
-Notes: the GT cameras account for ~0.02 of the Chamfer gain (a tenth); after ICP the gains are identical. The
+Notes: the GT cameras account for ~0.02 of the Chamfer gain (15% of a5's, 8% of c5's); after ICP the gains are
+  identical. The
   geometry claim is now "cleaning and denoising of the pipeline's start mesh, with its own cameras; no refinement
   of a good mesh". The appearance gain does need exact cameras: pose refinement during training is the next thing
   to try. 697228 carries most of the pose error (one camera 0.39 off) and loses most (a5 x0.88 -> x0.92).

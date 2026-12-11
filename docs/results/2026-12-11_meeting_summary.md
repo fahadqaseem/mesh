@@ -11,7 +11,8 @@
   TSDF starts a5 x0.84, c5 x0.73; GT starts x1.01 both.
 - **Geometry claim, now that check 2 is in: cleaning and denoising of the pipeline's start mesh, with the pipeline's
   own cameras; no refinement of a good mesh.** With VGGT cameras the TSDF-start gains hold (a5 x0.87, c5 x0.75;
-  after Sim(3) ICP x0.90 / x0.79, identical to GT cameras), so the GT cameras explain about a tenth of the gain. The
+  after Sim(3) ICP x0.90 / x0.79, identical to GT cameras), so the GT cameras explain 15% of a5's gain and 8% of
+  c5's. The
   appearance gain does need exact cameras: +1.97 -> +0.58 dB on the object for a5 (section 5).
 - **Colour edges:** only free vertices (E2bg) move mesh edges onto colour boundaries (+0.10 edge share on the patch
   shape), at 44% flipped faces; a5 and c5 show none. (e) with a fold guard stops the flips and keeps a third of the
