@@ -5,7 +5,8 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 ## Next up
 Plan of 11 Dec (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order. Steps 1 and 2 of the plan of 10 Dec are
 done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries below).
-1. [~] **Step 3, ShapeNet** on the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 83 of
+1. [~] **Step 3, ShapeNet:** 50 of 50 runs done (routeA_shapenet entry); controls running (43653653), GT starts
+       with VGGT cameras queued (43653903). On the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 83 of
        800 candidates (10 categories x 80) eligible; picked guitar, skateboard, laptop, lamp, bench
        (`configs/shapenet_shapes.txt`; MeshFlow training must drop them: `configs/eval_exclusion_shapenet.txt`).
        Submitted 00:39: pipeline 43653647 -> prep 43653648 -> 50 Route A runs (E1, E1bg, c5, a5, E2bg x 2 starts,
@@ -64,6 +65,42 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  routeA_shapenet (step 3: Route A on 5 ShapeNet objects with their own material colours)
+Goal: step 2's variants on real objects with real (material) colours: does the TSDF-start cleaning carry over, which
+  variant keeps the mesh valid, and do free vertices move edges onto the material boundaries?
+Input: guitar, skateboard, laptop, lamp, bench (`configs/shapenet_shapes.txt`), 24-view rig, 8 held-out views (photos
+  re-rendered in the training draw order: shapenet_heldout_fix entry); E1, E1bg, E2bg, a5, c5 x 2 starts = 50 runs.
+Config: `slurm/step3_submit.sh` (00:39): pipeline 43653647 -> prep 43653648 -> queue 43653649 (3 jobs x 4 workers,
+  01:28-02:49); colour-boundary check + `scripts/routeA2_report.py` + re-score check in job 43653922's allocation
+  (03:05; `docs/results/2026-12-11_routeA_shapenet.md`); Sim(3) ICP: `outputs/icp_chamfer_shapenet_{gtref,tsdf}.json`.
+Result: pipeline per object (VGGT cameras vs render cameras, RMS after Sim(3); points Chamfer x100; TSDF start
+  Chamfer x100): guitar 0.039, 4.0, 4.2; laptop 0.047, 9.3, 10.5; bench 0.030, 6.5, 7.6; skateboard 2.705, 74.5,
+  73.7 and lamp 2.028, 73.6, 77.9 (cameras failed: TSDF starts out of the means). Means over the 8 runs kept per
+  variant (5 GT + 3 TSDF starts):
+  | variant | on the object | gain | held-out | Chamfer x: TSDF | GT | flipped % | edge length on material boundaries |
+  |---|---|---|---|---|---|---|---|
+  | E1 | 16.44 | | 24.68 | 1.000 | 1.000 | 0.0 | 0.166 -> 0.166 |
+  | E1bg | 17.60 | | 21.94 | 1.000 | 1.000 | 0.0 | 0.166 -> 0.166 |
+  | E2bg | 25.48 | +7.88 | 32.42 | 0.310 | 0.954 | 44.4 | 0.166 -> 0.242 |
+  | a5 | 20.77 | +3.16 | 25.96 | 0.589 | 0.937 | 2.1 | 0.166 -> 0.162 |
+  | c5 | 19.57 | +1.97 | 26.40 | 0.402 | 0.939 | 9.4 | 0.166 -> 0.177 |
+  - TSDF starts: flipped a5 4.1%, c5 19.4% (guitar 28%, bench 19%, laptop 11%), E2bg 41%. The start meshes' ICP is
+    meaningless (scale 0.57-0.85, bench 14 deg: it fits the floaters), the final meshes move little under ICP
+    (guitar a5 1.78 -> 1.80, c5 1.44 -> 1.43): the gain is shape change, floaters removed.
+  - GT starts after ICP: a5 x0.962 (guitar 0.924, skateboard 0.962, laptop 1.023, lamp 0.914, bench 0.986), c5 x0.964
+    (0.924, 0.984, 1.022, 0.927, 0.962); raw a5 x0.937, c5 x0.939; ICP scale of the starts 0.986-0.996 (MeshFlow's
+    size bias). F1@0.01 up on 4 of 5 (laptop down 0.80 -> 0.78).
+  - VGGT on the procedural-texture photos of the same objects (control prep): cameras fit on all five, skateboard
+    0.058 and lamp 0.041 included.
+Notes: on real objects the TSDF-start cleaning is stronger than on Thingi (x0.59 / x0.40 vs x0.84 / x0.73), and c5's
+  shrinking flips a fifth of those faces: only a5 stays under the 5% rule. From GT starts both refine a little after
+  ICP (x0.96, thin parts: guitar and lamp x0.91-0.93), where Thingi got worse (x1.04): with GT cameras; the
+  VGGT-camera runs are queued (43653903). E2bg leads on appearance (+7.9 dB on the object) at 44% flips; a5 beats c5
+  on the object (+3.2 vs +2.0), c5 beats a5 on the whole image (26.40 vs 25.96). VGGT's camera failures are the plain
+  materials, not the shapes.
+Next: controls (43653653) -> colour-edge effect on the GT starts (same start mesh in both); the VGGT-camera GT-start
+  runs -> does the small refinement survive the pipeline's poses?
 
 ### 2026-12-11  shapenet_heldout_fix (step 3: held-out photos in the training photos' draw order; runs re-scored)
 Goal: ShapeNet's on-object PSNR came out at 12-15 dB (Thingi 23-27). Cause: the held-out photos
