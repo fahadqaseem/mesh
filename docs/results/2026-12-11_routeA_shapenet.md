@@ -31,31 +31,31 @@ Held-out = the 8 views of `data/scenes_heldout` (no run trains on them), TS+'s o
 
 | variant | n | held-out PSNR | gain over frozen | PSNR on the object | error outside the object % | SSIM | LPIPS | Chamfer after / before | F1@0.01 after | NC after | flipped faces % | AR >= 10 % | area / start | vertex move (% of size) | move / noise ref. | neighbour cos | train min (GPU alone) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| E1: vertices frozen | 8 | 24.79 | 0.00 | 15.28 | 10 | 0.930 | 0.094 | 1.000 | 0.519 | 0.784 | 0.0 | 5.9 | 1.00 | 0.00 | - | - | - |
-| E1 + random background (vertices frozen) | 8 | 21.07 | 0.00 | 16.34 | 59 | 0.887 | 0.146 | 1.000 | 0.519 | 0.784 | 0.0 | 5.9 | 1.00 | 0.00 | - | - | - |
-| (c) umbrella Laplacian of V, kappa 0.5 | 8 | 25.88 | 4.82 | 17.62 | 32 | 0.936 | 0.095 | 0.870 | 0.587 | 0.803 | 13.8 | 28.0 | 0.66 | 2.20 | 6.07 | 0.47 | 3.3 |
-| (a) Laplacian of V - V0, kappa 0.5 | 7 | 25.35 | 4.86 | 18.08 | 37 | 0.924 | 0.118 | 0.896 | 0.536 | 0.783 | 8.1 | 28.1 | 0.77 | 1.76 | 4.83 | 0.58 | 3.3 |
-| E2 + random background | 7 | 29.80 | 9.31 | 20.79 | 15 | 0.958 | 0.059 | 0.873 | 0.610 | 0.752 | 45.2 | 50.4 | 10.61 | 6.87 | 0.95 | 0.20 | 3.3 |
+| E1: vertices frozen | 10 | 24.10 | 0.00 | 15.15 | 12 | 0.911 | 0.106 | 1.000 | 0.555 | 0.752 | 0.0 | 5.6 | 1.00 | 0.00 | - | - | - |
+| E1 + random background (vertices frozen) | 10 | 20.44 | 0.00 | 16.19 | 57 | 0.870 | 0.152 | 1.000 | 0.555 | 0.752 | 0.0 | 5.6 | 1.00 | 0.00 | - | - | - |
+| (c) umbrella Laplacian of V, kappa 0.5 | 10 | 25.38 | 4.94 | 17.65 | 32 | 0.924 | 0.101 | 0.828 | 0.644 | 0.793 | 13.1 | 25.3 | 0.71 | 2.20 | 6.04 | 0.48 | 3.3 |
+| (a) Laplacian of V - V0, kappa 0.5 | 10 | 25.01 | 4.57 | 18.62 | 44 | 0.917 | 0.114 | 0.882 | 0.636 | 0.772 | 6.1 | 21.4 | 0.90 | 1.57 | 4.31 | 0.63 | 3.3 |
+| E2 + random background | 10 | 30.28 | 9.83 | 22.38 | 29 | 0.959 | 0.052 | 0.823 | 0.715 | 0.764 | 45.1 | 49.9 | 10.02 | 6.78 | 0.96 | 0.21 | 3.3 |
 
 ### Start mesh from the TSDF cloud (pipeline): mean over 5 shapes
 
 | variant | n | held-out PSNR | gain over frozen | PSNR on the object | error outside the object % | SSIM | LPIPS | Chamfer after / before | F1@0.01 after | NC after | flipped faces % | AR >= 10 % | area / start | vertex move (% of size) | move / noise ref. | neighbour cos | train min (GPU alone) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| E1: vertices frozen | 4 | 22.92 | 0.00 | 13.30 | 8 | 0.924 | 0.113 | 1.000 | 0.229 | 0.706 | 0.0 | 8.3 | 1.00 | 0.00 | - | - | - |
-| E1 + random background (vertices frozen) | 4 | 15.62 | 0.00 | 14.24 | 85 | 0.838 | 0.218 | 1.000 | 0.229 | 0.706 | 0.0 | 8.3 | 1.00 | 0.00 | - | - | - |
-| (c) umbrella Laplacian of V, kappa 0.5 | 4 | 22.74 | 7.12 | 14.53 | 29 | 0.922 | 0.122 | 0.803 | 0.330 | 0.732 | 23.9 | 51.0 | 0.32 | 3.55 | 9.87 | 0.35 | 3.3 |
-| (a) Laplacian of V - V0, kappa 0.5 | 4 | 21.87 | 6.25 | 15.08 | 42 | 0.908 | 0.149 | 0.856 | 0.316 | 0.706 | 13.5 | 46.3 | 0.50 | 2.48 | 6.90 | 0.48 | 3.4 |
-| E2 + random background | 4 | 26.44 | 10.83 | 17.24 | 15 | 0.953 | 0.074 | 0.804 | 0.409 | 0.657 | 44.3 | 65.5 | 3.39 | 6.41 | 0.90 | 0.25 | - |
+| E1: vertices frozen | 5 | 22.79 | 0.00 | 13.88 | 12 | 0.906 | 0.126 | 1.000 | 0.285 | 0.695 | 0.0 | 7.3 | 1.00 | 0.00 | - | - | - |
+| E1 + random background (vertices frozen) | 5 | 15.62 | 0.00 | 14.98 | 86 | 0.823 | 0.221 | 1.000 | 0.285 | 0.695 | 0.0 | 7.3 | 1.00 | 0.00 | - | - | - |
+| (c) umbrella Laplacian of V, kappa 0.5 | 5 | 22.68 | 7.07 | 15.19 | 33 | 0.909 | 0.126 | 0.716 | 0.418 | 0.735 | 22.8 | 45.9 | 0.35 | 3.48 | 9.63 | 0.37 | 3.3 |
+| (a) Laplacian of V - V0, kappa 0.5 | 5 | 21.29 | 5.68 | 16.05 | 51 | 0.891 | 0.154 | 0.826 | 0.400 | 0.704 | 11.4 | 38.6 | 0.57 | 2.32 | 6.44 | 0.53 | 3.4 |
+| E2 + random background | 5 | 26.92 | 11.30 | 18.82 | 24 | 0.951 | 0.069 | 0.693 | 0.526 | 0.675 | 43.8 | 63.2 | 3.14 | 6.56 | 0.93 | 0.25 | - |
 
 ### Start mesh from the clean GT points (reference): mean over 5 shapes
 
 | variant | n | held-out PSNR | gain over frozen | PSNR on the object | error outside the object % | SSIM | LPIPS | Chamfer after / before | F1@0.01 after | NC after | flipped faces % | AR >= 10 % | area / start | vertex move (% of size) | move / noise ref. | neighbour cos | train min (GPU alone) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| E1: vertices frozen | 4 | 26.65 | 0.00 | 17.26 | 13 | 0.936 | 0.076 | 1.000 | 0.808 | 0.862 | 0.0 | 3.4 | 1.00 | 0.00 | - | - | - |
-| E1 + random background (vertices frozen) | 4 | 26.52 | 0.00 | 18.43 | 33 | 0.936 | 0.073 | 1.000 | 0.808 | 0.862 | 0.0 | 3.4 | 1.00 | 0.00 | - | - | - |
-| (c) umbrella Laplacian of V, kappa 0.5 | 4 | 29.03 | 2.51 | 20.71 | 34 | 0.951 | 0.069 | 0.938 | 0.844 | 0.874 | 3.8 | 5.0 | 1.01 | 0.85 | 2.27 | 0.60 | - |
-| (a) Laplacian of V - V0, kappa 0.5 | 3 | 29.99 | 3.01 | 22.09 | 31 | 0.946 | 0.077 | 0.949 | 0.829 | 0.885 | 0.9 | 3.7 | 1.13 | 0.81 | 2.06 | 0.72 | 3.2 |
-| E2 + random background | 3 | 34.27 | 7.29 | 25.52 | 15 | 0.965 | 0.039 | 0.965 | 0.879 | 0.879 | 46.4 | 30.3 | 20.24 | 7.49 | 1.02 | 0.14 | 3.3 |
+| E1: vertices frozen | 5 | 25.41 | 0.00 | 16.42 | 11 | 0.917 | 0.086 | 1.000 | 0.825 | 0.809 | 0.0 | 3.8 | 1.00 | 0.00 | - | - | - |
+| E1 + random background (vertices frozen) | 5 | 25.27 | 0.00 | 17.40 | 29 | 0.916 | 0.084 | 1.000 | 0.825 | 0.809 | 0.0 | 3.8 | 1.00 | 0.00 | - | - | - |
+| (c) umbrella Laplacian of V, kappa 0.5 | 5 | 28.08 | 2.81 | 20.11 | 32 | 0.939 | 0.077 | 0.939 | 0.870 | 0.851 | 3.4 | 4.8 | 1.08 | 0.92 | 2.45 | 0.59 | - |
+| (a) Laplacian of V - V0, kappa 0.5 | 5 | 28.73 | 3.46 | 21.18 | 36 | 0.942 | 0.073 | 0.937 | 0.873 | 0.840 | 0.8 | 4.2 | 1.23 | 0.82 | 2.18 | 0.73 | 3.2 |
+| E2 + random background | 5 | 33.63 | 8.36 | 25.94 | 34 | 0.967 | 0.035 | 0.954 | 0.904 | 0.854 | 46.3 | 36.5 | 16.90 | 7.00 | 1.00 | 0.18 | 3.3 |
 
 ### Chamfer during training: start, lowest, and at the end (mean over the procedural runs)
 
@@ -63,21 +63,21 @@ From the vertices saved every 500 iterations (protocol v1, as before / after). T
 
 | variant | at start | lowest | never below the start | iteration of lowest (median) | F1@0.01 there | end (30k) | held-out PSNR there |
 |---|---|---|---|---|---|---|---|
-| E1: vertices frozen | 21.756 | 21.756 | 8 of 8 | - | 0.519 | 21.756 | 19.21 |
-| E1 + random background (vertices frozen) | 21.756 | 21.756 | 8 of 8 | - | 0.519 | 21.756 | 19.21 |
-| (c) umbrella Laplacian of V, kappa 0.5 | 21.756 | 20.620 | 0 of 8 | 23000 | 0.587 | 24.246 | 21.80 |
-| (a) Laplacian of V - V0, kappa 0.5 | 24.667 | 23.644 | 1 of 7 | 20000 | 0.543 | 27.638 | 21.06 |
-| E2 + random background | 24.667 | 23.125 | 2 of 7 | 16000 | 0.620 | 29.037 | 21.47 |
+| E1: vertices frozen | 18.366 | 18.366 | 10 of 10 | - | 0.555 | 18.366 | 19.26 |
+| E1 + random background (vertices frozen) | 18.366 | 18.366 | 10 of 10 | - | 0.555 | 18.366 | 19.26 |
+| (c) umbrella Laplacian of V, kappa 0.5 | 18.366 | 16.961 | 0 of 10 | 25250 | 0.644 | 19.868 | 22.00 |
+| (a) Laplacian of V - V0, kappa 0.5 | 18.366 | 17.316 | 1 of 10 | 22500 | 0.644 | 20.198 | 22.06 |
+| E2 + random background | 18.366 | 16.678 | 2 of 10 | 13000 | 0.723 | 20.827 | 24.31 |
 
 ### Held-out PSNR: peak during training and at the end (mean over the procedural runs)
 
 | variant | at start | peak | iteration of peak (median) | end (30k) |
 |---|---|---|---|---|
-| E1: vertices frozen | 19.21 | 21.94 | 25750 | 21.82 |
-| E1 + random background (vertices frozen) | 19.21 | 21.14 | 8750 | 18.95 |
-| (c) umbrella Laplacian of V, kappa 0.5 | 19.21 | 22.65 | 25250 | 22.25 |
-| (a) Laplacian of V - V0, kappa 0.5 | 18.89 | 22.01 | 24000 | 21.49 |
-| E2 + random background | 18.89 | 22.58 | 25500 | 22.51 |
+| E1: vertices frozen | 19.26 | 21.67 | 25750 | 21.53 |
+| E1 + random background (vertices frozen) | 19.26 | 20.93 | 8750 | 18.69 |
+| (c) umbrella Laplacian of V, kappa 0.5 | 19.26 | 22.73 | 23500 | 22.28 |
+| (a) Laplacian of V - V0, kappa 0.5 | 19.26 | 22.91 | 24000 | 22.19 |
+| E2 + random background | 19.29 | 25.41 | 24250 | 25.18 |
 
 ### Smoothing weight of (a) and (c): lambda = g_rms / (kappa x median edge)
 
@@ -98,6 +98,11 @@ From the vertices saved every 500 iterations (protocol v1, as before / after). T
 | shapenet_03636649_4ac2d95bbb9c03d1 tsdf c5 | 0.5 | 8.704e-09 | 0.1045 | 1.666e-07 |
 | shapenet_03636649_4ac2d95bbb9c03d1 tsdf a5 | 0.5 | 8.995e-09 | 0.1045 | 1.721e-07 |
 | shapenet_03636649_4ac2d95bbb9c03d1 gtref c5 | 0.5 | 1.044e-06 | 0.0208 | 0.0001002 |
+| shapenet_03636649_4ac2d95bbb9c03d1 gtref a5 | 0.5 | 1.051e-06 | 0.0208 | 0.0001009 |
+| shapenet_02828884_1bace34d2c1dc49b tsdf c5 | 0.5 | 1.807e-06 | 0.0606 | 5.967e-05 |
+| shapenet_02828884_1bace34d2c1dc49b tsdf a5 | 0.5 | 1.810e-06 | 0.0606 | 5.975e-05 |
+| shapenet_02828884_1bace34d2c1dc49b gtref c5 | 0.5 | 2.326e-06 | 0.0512 | 9.093e-05 |
+| shapenet_02828884_1bace34d2c1dc49b gtref a5 | 0.5 | 2.324e-06 | 0.0512 | 9.087e-05 |
 
 ### Every run
 
@@ -143,6 +148,18 @@ Train min with * : the run shared its GPU with other runs, up to 4 at once (`slu
 | shapenet_03636649_4ac2d95bbb9c03d1 | gtref | E1 | 3,497 / 12,703 | 25.79 | 0.960 | 0.049 | 1.382 -> 1.382 | 0.843 | 0.0 | 1.00 | 10.1 * |
 | shapenet_03636649_4ac2d95bbb9c03d1 | gtref | E1bg | 3,497 / 12,703 | 25.14 | 0.958 | 0.045 | 1.382 -> 1.382 | 0.843 | 0.0 | 1.00 | 9.2 * |
 | shapenet_03636649_4ac2d95bbb9c03d1 | gtref | c5 | 3,497 / 12,703 | 26.53 | 0.969 | 0.045 | 1.382 -> 1.231 | 0.892 | 9.9 | 0.89 | 9.2 * |
+| shapenet_03636649_4ac2d95bbb9c03d1 | gtref | a5 | 3,497 / 12,703 | 27.71 | 0.971 | 0.044 | 1.382 -> 1.202 | 0.909 | 1.0 | 1.13 | 10.4 * |
+| shapenet_03636649_4ac2d95bbb9c03d1 | gtref | E2bg | 3,497 / 12,703 | 35.61 | 0.993 | 0.015 | 1.382 -> 1.381 | 0.885 | 48.1 | 17.45 | 11.9 * |
+| shapenet_02828884_1bace34d2c1dc49b | tsdf | E1 | 3,721 / 8,447 | 22.26 | 0.834 | 0.178 | 7.585 -> 7.585 | 0.510 | 0.0 | 1.00 | 12.0 * |
+| shapenet_02828884_1bace34d2c1dc49b | tsdf | E1bg | 3,721 / 8,447 | 15.61 | 0.763 | 0.231 | 7.585 -> 7.585 | 0.510 | 0.0 | 1.00 | 12.0 * |
+| shapenet_02828884_1bace34d2c1dc49b | tsdf | c5 | 3,721 / 8,447 | 22.48 | 0.861 | 0.140 | 7.585 -> 2.800 | 0.771 | 18.5 | 0.46 | 11.6 * |
+| shapenet_02828884_1bace34d2c1dc49b | tsdf | a5 | 3,721 / 8,447 | 18.99 | 0.824 | 0.177 | 7.585 -> 5.351 | 0.736 | 3.0 | 0.86 | 11.7 * |
+| shapenet_02828884_1bace34d2c1dc49b | tsdf | E2bg | 3,721 / 8,447 | 28.81 | 0.941 | 0.047 | 7.585 -> 1.866 | 0.994 | 41.8 | 2.13 | 10.5 * |
+| shapenet_02828884_1bace34d2c1dc49b | gtref | E1 | 3,555 / 8,555 | 20.44 | 0.841 | 0.129 | 2.026 -> 2.026 | 0.893 | 0.0 | 1.00 | 8.3 * |
+| shapenet_02828884_1bace34d2c1dc49b | gtref | E1bg | 3,555 / 8,555 | 20.30 | 0.835 | 0.128 | 2.026 -> 2.026 | 0.893 | 0.0 | 1.00 | 8.3 * |
+| shapenet_02828884_1bace34d2c1dc49b | gtref | c5 | 3,555 / 8,555 | 24.28 | 0.891 | 0.108 | 2.026 -> 1.916 | 0.973 | 1.8 | 1.38 | 8.4 * |
+| shapenet_02828884_1bace34d2c1dc49b | gtref | a5 | 3,555 / 8,555 | 25.99 | 0.903 | 0.091 | 2.026 -> 1.965 | 0.966 | 0.4 | 1.62 | 8.4 * |
+| shapenet_02828884_1bace34d2c1dc49b | gtref | E2bg | 3,555 / 8,555 | 29.74 | 0.946 | 0.041 | 2.026 -> 1.770 | 0.998 | 44.4 | 6.35 | 9.9 * |
 
 ## Figures
 

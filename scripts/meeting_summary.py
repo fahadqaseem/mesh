@@ -230,15 +230,18 @@ def shapenet_section() -> list[str]:
     # cameras is not the object, and its runs stay out of the means below
     cam = {}
     rows = ["| object | VGGT cameras vs render cameras: RMS after Sim(3) | points: Chamfer x100 | points within 0.02 % | "
-            "MeshFlow start (TSDF): Chamfer x100 | TSDF start used |", "|---|---|---|---|---|---|"]
+            "MeshFlow start (TSDF): Chamfer x100 | TSDF start used | VGGT cameras on the procedural-texture photos: RMS |",
+            "|---|---|---|---|---|---|---|"]
     for p_, n_ in zip(picks, names):
         e = jload(f"outputs/{p_}_v24/eval/points_v1.json")
+        ep = jload(f"outputs/{p_}_proc_v24/eval/points_v1.json")
         cam[p_] = e.get("camera_rms") if e else None
         st = next((done[(p_, "tsdf", v)]["before"]["CD"] for v in variants if done[(p_, "tsdf", v)]), None)
         rows.append(f"| {n_} | {f(cam[p_], 3)} | {f(e and e.get('CD'), 1)} | "
                     f"{f(e.get('P@0.02'), 0, 100) if e else PENDING} | "
                     f"{f(st, 1) if st is not None else PENDING} | "
-                    f"{PENDING if cam[p_] is None else ('yes' if cam[p_] <= CAM_OK else '**no**: cameras failed')} |")
+                    f"{PENDING if cam[p_] is None else ('yes' if cam[p_] <= CAM_OK else '**no**: cameras failed')} | "
+                    f"{f(ep and ep.get('camera_rms'), 3)} |")
     L += ["Cameras sit 3.0 from the object; on set B the mapped VGGT cameras are within 0.05 RMS.", ""] + rows + [""]
     L += ["Held-out photos: re-rendered in the training photos' draw order and every run scored again (the first ones "
           "came from another process and showed other materials where faces coincide, e.g. the guitar's headstocks "
@@ -267,36 +270,52 @@ def shapenet_section() -> list[str]:
                      f"{f(mean([done[k + (v,)]['flipped_share'] for k in keys]), 1, 100)} | "
                      f"{f(mean([c['edge_length_on_boundary_before'] for c in cb]), 3)} / "
                      f"{f(mean([c['edge_length_on_boundary_after'] for c in cb]), 3)} |")
-        pairs = []
+        pairs = {i: [] for i in INPS}
         for s in picks:
             for i in INPS:
                 a = jload(root / s / f"{i}_E2bg" / "colour_boundary.json")
                 b = jload(root / f"{s}_proc" / f"{i}_E2bg" / "colour_boundary.json")
                 if a and b and ok(s, i):
-                    pairs.append(a["edge_length_on_boundary_after"] - b["edge_length_on_boundary_after"])
-        L += ["", "Colour-edge effect of free vertices (E2bg) on real material colours, own colours minus the control "
-              f"(same object, procedural texture), on the material boundaries: {f(mean(pairs), 3, sign=True)}"
-              + (f" over {len(pairs)} object x start pairs (range {min(pairs):+.3f} to {max(pairs):+.3f})." if pairs else
-                 " (control runs pending).")]
+                    pairs[i].append(a["edge_length_on_boundary_after"] - b["edge_length_on_boundary_after"])
+
+        def effect(xs: list[float]) -> str:
+            return (f"{f(mean(xs), 3, sign=True)} over {len(xs)} objects (range {min(xs):+.3f} to {max(xs):+.3f})"
+                    if xs else f"{PENDING} (control runs)")
+        L += ["", "Colour-edge effect of free vertices (E2bg) on real material colours: edge length on the material "
+              "boundaries after training, own colours minus the control (same object, procedural texture). GT starts "
+              f"(the same start mesh in both): {effect(pairs['gtref'])}. TSDF starts (each from its own VGGT run, so "
+              f"the start meshes differ): {effect(pairs['tsdf'])}."]
         # GT starts per object: on Thingi a5 / c5 left them as they were (x1.01); the VGGT-camera columns are the same
         # runs trained with the pipeline's cameras (outputs/routeA_shapenet_vggtcam, objects whose cameras fit)
         vroot = Path("outputs/routeA_shapenet_vggtcam")
-        L += ["", "GT starts per object (MeshFlow on 4k GT samples), Chamfer after / before; the last two columns are the "
-              "same runs trained with the pipeline's VGGT cameras (no ICP):", "",
-              "| object | GT start: Chamfer x100 | a5 | c5 | E2bg | F1@0.01: start / a5 / c5 | a5, VGGT cameras | "
-              "c5, VGGT cameras |", "|---|---|---|---|---|---|---|---|"]
+        icp = {}
+        for j in ("outputs/icp_chamfer_shapenet_gtref.json", "outputs/icp_chamfer_shapenet_vggtcam.json"):
+            icp.update({r["run"]: r for r in (jload(j) or [])})
+        L += ["", "GT starts per object (MeshFlow on 4k GT samples): Chamfer after / before, raw and after a Sim(3) ICP "
+              "of each mesh onto the GT (`scripts/icp_chamfer.py`: what survives it is shape change, not frame or size). "
+              "The last two columns are the same runs trained with the pipeline's VGGT cameras.", "",
+              "| object | GT start: Chamfer x100 (ICP scale) | a5: raw / after ICP | c5: raw / after ICP | E2bg: raw | "
+              "F1@0.01: start / a5 / c5 | a5, VGGT cameras: raw / after ICP | c5, VGGT cameras: raw / after ICP |",
+              "|---|---|---|---|---|---|---|---|"]
         ratio = lambda e: f(e["after"]["CD"] / e["before"]["CD"], 3) if e else PENDING
+
+        def both(run: Path) -> str:
+            e = jload(run / "eval.json")
+            k = icp.get(str(run))
+            return f"{ratio(e)} / {f(k and k.get('CD_ratio_icp'), 3)}" if e else PENDING
         for p_, n_ in zip(picks, names):
             ev = {v: done[(p_, "gtref", v)] for v in ("a5", "c5", "E2bg")}
             st = next((e["before"] for e in ev.values() if e), None)
+            k0 = next((icp[str(root / p_ / f"gtref_{v}")] for v in ("E1bg", "a5", "c5")
+                       if str(root / p_ / f"gtref_{v}") in icp), None)
             f1 = " / ".join([f(st and st.get("F1@0.01"))] + [f(ev[v] and ev[v]["after"].get("F1@0.01")) for v in ("a5", "c5")])
             fits = cam.get(p_) is not None and cam[p_] <= CAM_OK
-            vg = [ratio(jload(vroot / p_ / f"gtref_{v}" / "eval.json")) if fits else "n/a: cameras failed"
-                  for v in ("a5", "c5")]
-            L.append(f"| {n_} | {f(st and st['CD'])} | {ratio(ev['a5'])} | {ratio(ev['c5'])} | {ratio(ev['E2bg'])} | "
+            vg = [both(vroot / p_ / f"gtref_{v}") if fits else "n/a: cameras failed" for v in ("a5", "c5")]
+            L.append(f"| {n_} | {f(st and st['CD'])} ({f(k0 and k0['start'].get('icp_scale'), 3)}) | "
+                     f"{both(root / p_ / 'gtref_a5')} | {both(root / p_ / 'gtref_c5')} | {ratio(ev['E2bg'])} | "
                      f"{f1} | {vg[0]} | {vg[1]} |")
-    L += ["", "![ShapeNet before / after: TSDF starts of the guitar and the laptop, whose VGGT cameras fit]"
-          "(figures/2026-12-11_routeA_shapenet_before_after_guitar_laptop.jpg)", "",
+    L += ["", "![ShapeNet before / after: TSDF starts of the guitar, the laptop and the bench, whose VGGT cameras fit]"
+          "(figures/2026-12-11_routeA_shapenet_before_after_cameras_ok.jpg)", "",
           "Full figure with the skateboard and the lamp, whose TSDF starts are not the object (cameras failed): "
           "[before / after](figures/2026-12-11_routeA_shapenet_before_after.jpg).", ""]
     return L
