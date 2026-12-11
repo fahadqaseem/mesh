@@ -3,7 +3,17 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
-Plan of 11 Dec (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order. Steps 1 and 2 of the plan of 10 Dec are
+Plan of 11 Dec, second part (Fahad, 08:15, after the meeting page; `docs/decisions.md`, 2026-12-11), in order:
+A. [x] **a5 is the main Route A variant** (c5 won on Thingi by collapsing floaters; 19% flipped on ShapeNet's TSDF
+       starts vs 4% for a5): recorded in decisions.md.
+B. [ ] **Cheap test of updating the connectivity** (Prof. Zhong, 7 Dec): e5nf's final vertices on the colour-patch
+       shape and its control, both starts, V fixed, connectivity repaired (edge flips; the same vertices
+       re-triangulated on the surface). Flipped faces, area / start, AR >= 10, Chamfer, NC, held-out PSNR and the
+       colour-boundary effect before and after. If it works: edge flips every 500 iterations during training (V fixed,
+       faces updated), with a weak in-surface smoothing if slivers remain. On the meeting page if done before 1 pm.
+C. [ ] **TSDF min_views 2 as the default**, then rerun the 24-view points and Route A's TSDF starts with it (after B).
+
+Plan of 11 Dec, first part (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order: all done. Steps 1 and 2 of the plan of 10 Dec are
 done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries below).
 1. [x] **Step 3, ShapeNet:** done: 50 runs and the 10 controls (routeA_shapenet entry: colour-edge effect +0.05
        from GT starts); GT starts with VGGT cameras (camera_check_shapenet entry: no refinement left, x1.02 after ICP). On the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 83 of
