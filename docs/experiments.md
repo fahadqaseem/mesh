@@ -23,8 +23,9 @@ done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries belo
        0.72); e5slow is valid with no effect left. Not run on ShapeNet.
 4. [~] **TSDF min_views 2 and 3 at 24 views**, for the next round only (step 3 keeps min_views 1): 43653614, 12 shapes,
        one VGGT pass per shape (step 1 kept no depth maps) -> `scripts/tsdf_minviews_report.py`.
-5. [~] **Clean-up before export** (`photo2mesh.mesh.cleanup`: zero-area faces, pieces under 1% of the area):
-       a5, c5 and E1bg + clean-up re-rendered (43653670).
+5. [x] **Clean-up before export:** done (cleanup entry). Only detached floaters go (105924, 77949 TSDF starts):
+       a5 + clean-up held-out 27.02 vs c5 27.89, Chamfer x0.83 vs x0.73; on 77949 the floaters are attached and
+       only c5 removes them.
 6. [ ] **Summary for the meeting, by 11 am:** `scripts/meeting_summary.py` -> `docs/results/2026-12-11_meeting_summary.md`
        (and a private artifact page).
 Earlier items still open:
@@ -62,6 +63,25 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  cleanup (plan of 11 Dec, item 5: clean-up before export; "a5 + clean-up" as a variant)
+Goal: test "c5's lead comes from collapsing floaters": drop zero-area faces and pieces under 1% of the area from the
+  trained meshes (`photo2mesh.mesh.cleanup`) and re-render the held-out views with only the kept triangles.
+Input: step 2's E1bg, a5 and c5 runs (3 set B shapes + the patch shape, both starts; 24 runs).
+Config: `slurm/cleanup_render.sbatch` (job 43653670, 01:21-01:30): `scripts/export_cleanup.py prepare` -> TS+
+  render.py / metrics.py on `<run>/clean` -> `export_cleanup.py score`; `<run>/cleanup.json`.
+Result: only the TSDF starts with detached floaters change (no GT start, nothing on 697228).
+  - 105924 TSDF: E1bg 15 of 16 pieces dropped (4.6% of the area), held-out PSNR 20.08 -> 22.05; a5 15 pieces
+    (1.7%), 25.08 -> 26.83, Chamfer 4.08 -> 3.98; c5 (28.31, Chamfer 4.02) only loses 325 zero-area faces.
+  - 77949 TSDF: E1bg 8 of 9 pieces (2.7%), 17.65 -> 17.85; a5 8 pieces (1.6%), 20.87 -> 21.17, Chamfer 6.34 -> 6.16;
+    c5 (24.83, Chamfer 3.85) unchanged.
+  - Means over the 6 procedural runs: a5 + clean-up held-out 27.02 (a5 26.67, c5 27.89), Chamfer TSDF x0.829 (a5
+    x0.843, c5 x0.731); E1bg + clean-up 23.54 (23.18), x0.962.
+Notes: c5's lead is partly detached floaters, which a clean-up removes as well (105924: a5 + clean-up matches c5's
+  Chamfer and gets within 1.5 dB), and partly floaters attached to the surface, which only c5's shrinking removes
+  (77949: Chamfer 6.16 vs 3.85). c5's collapsed floaters end as zero-area faces (276-328 per TSDF run): the
+  clean-up drops them for export.
+Next: keep the clean-up as the export step for every variant; the meeting summary carries the "+ clean-up" rows.
 
 ### 2026-12-11  camera_check (plan of 11 Dec, item 2: Route A with the pipeline's own VGGT cameras)
 Goal: how much of the TSDF-start gain (a5 x0.84, c5 x0.73) is the GT training cameras correcting VGGT's pose error.

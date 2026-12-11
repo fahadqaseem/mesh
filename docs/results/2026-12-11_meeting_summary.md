@@ -1,6 +1,6 @@
 # photo2mesh: summary for the meeting of Fri 11 Dec 2026
 
-*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 01:28 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
+*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 01:31 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
 
 <!-- interp -->
 - **Rig:** 24 views kept: best F1 (0.66) and NC (0.87), least uncovered surface (16%); it carries more outliers
@@ -14,6 +14,11 @@
   after Sim(3) ICP x0.90 / x0.79, identical to GT cameras), so the GT cameras explain 15% of a5's gain and 8% of
   c5's. The
   appearance gain does need exact cameras: +1.97 -> +0.58 dB on the object for a5 (section 5).
+- **Clean-up before export (item 5):** dropping zero-area faces and pieces under 1% of the area only changes the
+  TSDF starts with detached floaters. On 105924, a5 + clean-up matches c5's Chamfer (3.98 vs 4.02) and gets within
+  1.5 dB; on 77949 the floaters are attached to the surface and only c5's shrinking removes them (Chamfer 6.16 vs
+  3.85). Mean: a5 + clean-up 27.02 dB held-out, x0.83 Chamfer (TSDF); c5 27.89, x0.73. So c5's lead is partly
+  floaters any clean-up removes, partly attached ones only c5 removes.
 - **Colour edges:** only free vertices (E2bg) move mesh edges onto colour boundaries (+0.10 edge share on the patch
   shape), at 44% flipped faces; a5 and c5 show none. (e) with a fold guard stops the flips and keeps a third of the
   effect (+0.03), but the vertices bunch into slivers (Chamfer x1.28, NC 0.72), so it fails the rule and was not run
@@ -47,14 +52,14 @@ Mean ± SD over the shapes. Outliers: points further than 0.02 from the GT surfa
 |---|---|---|---|---|---|---|---|---|
 | E1: vertices frozen (6) | 22.86 | +0.00 | 26.48 | 24 | 1.000 | 1.000 | 0.0 | 1.00 |
 | E1 + random background (vertices frozen) (6) | 24.87 | +0.00 | 23.18 | 68 | 1.000 | 1.000 | 0.0 | 1.00 |
-| E1bg + clean-up (start mesh, floaters dropped) | pending | | | | | | | |
+| E1bg + clean-up (start mesh, floaters dropped) (6) | 24.87 | -0.00 | 23.54 | 67 | 0.962 | 1.000 | 0.0 | 0.99 |
 | E2: vertices move (TS+ default) (6) | 25.98 | +3.12 | 30.46 | 8 | 6.913 | 1.324 | 44.1 | 14.40 |
 | E2 + random background (6) | 27.14 | +2.27 | 31.52 | 11 | 0.770 | 1.328 | 43.9 | 6.13 |
 | + vertex lr x0.1, frozen until 5k (6) | 26.92 | +2.05 | 28.30 | 49 | 0.703 | 1.072 | 36.4 | 3.41 |
 | (a) Laplacian of V - V0, kappa 0.5 (6) | 27.16 | +2.29 | 26.67 | 64 | 0.843 | 1.014 | 0.6 | 1.03 |
-| **(a) + clean-up** | pending | | | | | | | |
+| **(a) + clean-up** (6) | 27.16 | +2.29 | 27.02 | 61 | 0.829 | 1.014 | 0.6 | 1.03 |
 | (c) umbrella Laplacian of V, kappa 0.5 (6) | 26.89 | +2.02 | 27.89 | 55 | 0.731 | 1.008 | 3.2 | 0.90 |
-| **(c) + clean-up** | pending | | | | | | | |
+| **(c) + clean-up** (6) | 26.89 | +2.02 | 27.89 | 55 | 0.731 | 1.008 | 2.6 | 0.90 |
 | (b) normal-only motion (6) | 26.81 | +1.94 | 24.65 | 75 | 0.944 | 1.387 | 1.3 | 2.11 |
 | (d) Large Steps, lr 3e-3 (6) | 25.70 | +0.83 | 26.89 | 56 | 0.934 | 1.571 | 0.6 | 1.12 |
 
