@@ -128,9 +128,56 @@ def patched_copy(mesh: trimesh.Trimesh, seed: int, n_cells: int = 24, max_edge: 
     return fine
 
 
-def textured_copy(mesh: trimesh.Trimesh, seed: int, max_edge: float = 0.015) -> trimesh.Trimesh:
-    """Subdivide (same surface, finer vertices) and paint procedural vertex colours. Used for rendering only."""
-    v, f = trimesh.remesh.subdivide_to_size(mesh.vertices, mesh.faces, max_edge=max_edge, max_iter=20)
+def split_long_edges(v: np.ndarray, f: np.ndarray, max_edge: float, max_faces: int = 30_000_000,
+                     max_iter: int = 40) -> tuple[np.ndarray, np.ndarray]:
+    """Conforming refinement that splits only the edges longer than max_edge, at their midpoints, until none is left.
+
+    A face with 1, 2 or 3 split edges becomes 2, 3 or 4 faces (winding kept; with 2, the quad is cut along its shorter
+    diagonal), and neighbours share the midpoints, so no T-junctions. A long thin face grows linearly with its length
+    here; trimesh's subdivide_to_size cuts every face with a long edge into 4, so it grows with the square: ShapeNet's
+    long slivers (a guitar's strings) made a 1.8-billion-float vertex buffer (job 43653651, 11 Dec). The surface is
+    unchanged (midpoints lie on the edges)."""
+    v, f = np.asarray(v, np.float64), np.asarray(f, np.int64)
+    for _ in range(max_iter):
+        e = np.sort(f[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)          # edge k of face i = (f[k], f[k+1])
+        ue, inv = np.unique(e, axis=0, return_inverse=True)
+        long_ = np.linalg.norm(v[ue[:, 0]] - v[ue[:, 1]], axis=1) > max_edge
+        if not long_.any():
+            break
+        mid = np.full(len(ue), -1, np.int64)
+        mid[long_] = len(v) + np.arange(long_.sum())
+        v = np.vstack([v, (v[ue[long_, 0]] + v[ue[long_, 1]]) / 2])
+        m = mid[inv.ravel()].reshape(-1, 3)
+        k = (m >= 0).sum(1)
+        # rotate each face: one split edge -> it is edge 0; two -> the unsplit one is edge 2
+        r = np.zeros(len(f), np.int64)
+        one, two = k == 1, k == 2
+        r[one] = np.argmax(m[one] >= 0, axis=1)
+        r[two] = (np.argmax(m[two] < 0, axis=1) + 1) % 3
+        idx = (r[:, None] + np.arange(3)[None]) % 3
+        F, M = np.take_along_axis(f, idx, 1), np.take_along_axis(m, idx, 1)
+        a, b, c, m0, m1, m2 = F[:, 0], F[:, 1], F[:, 2], M[:, 0], M[:, 1], M[:, 2]
+        out = [F[k == 0],
+               np.c_[a, m0, c][one], np.c_[m0, b, c][one],
+               np.c_[m0, b, m1][two]]
+        diag_a = np.linalg.norm(v[a] - v[np.maximum(m1, 0)], axis=1) < np.linalg.norm(v[np.maximum(m0, 0)] - v[c], axis=1)
+        ta, tb = two & diag_a, two & ~diag_a
+        out += [np.c_[a, m0, m1][ta], np.c_[a, m1, c][ta], np.c_[a, m0, c][tb], np.c_[m0, m1, c][tb]]
+        three = k == 3
+        out += [np.c_[a, m0, m2][three], np.c_[m0, b, m1][three], np.c_[m2, m1, c][three], np.c_[m0, m1, m2][three]]
+        f = np.concatenate(out)
+        if len(f) > max_faces:
+            raise RuntimeError(f"split_long_edges: {len(f):,} faces > {max_faces:,} (max_edge {max_edge})")
+    return v, f
+
+
+def textured_copy(mesh: trimesh.Trimesh, seed: int, max_edge: float = 0.015, refine: str = "size") -> trimesh.Trimesh:
+    """Subdivide (same surface, finer vertices) and paint procedural vertex colours. Used for rendering only.
+    refine "size": trimesh's subdivide_to_size (the Thingi10K renders); "edges": split_long_edges (ShapeNet)."""
+    if refine == "edges":
+        v, f = split_long_edges(mesh.vertices, mesh.faces, max_edge)
+    else:
+        v, f = trimesh.remesh.subdivide_to_size(mesh.vertices, mesh.faces, max_edge=max_edge, max_iter=20)
     fine = trimesh.Trimesh(v, f, process=False)
     fine.visual.vertex_colors = np.c_[procedural_colours(fine.vertices, seed), np.full(len(v), 255, np.uint8)]
     return fine
@@ -204,6 +251,9 @@ def main() -> None:
     ap.add_argument("--ambient", type=float, default=0.3, help="ambient light level")
     ap.add_argument("--masks", action="store_true", help="also write <out>_masks/mask_<i>.png (alpha, 0-255)")
     ap.add_argument("--patch-cells", type=int, default=24, help="Voronoi cells of --texture patches")
+    ap.add_argument("--refine", choices=["size", "edges"], default="size",
+                    help="subdivision for --texture procedural: size (trimesh subdivide_to_size, the Thingi10K renders) "
+                         "or edges (split only long edges: meshes with long thin faces, ShapeNet)")
     ap.add_argument("--two-sided", action="store_true",
                     help="draw every face with both windings (meshes with inconsistent winding, e.g. ShapeNet)")
     ap.add_argument("--poses-name", default="gt_cam_poses.npy",
@@ -234,7 +284,7 @@ def main() -> None:
             part = baked_copy(g)
             scene.add(pyrender.Mesh.from_trimesh(two_sided(part) if args.two_sided else part, smooth=False))
     else:
-        render_mesh = (textured_copy(mesh, args.seed) if args.texture == "procedural" else
+        render_mesh = (textured_copy(mesh, args.seed, refine=args.refine) if args.texture == "procedural" else
                        patched_copy(mesh, args.seed, args.patch_cells) if args.texture == "patches" else mesh)
         scene.add(pyrender.Mesh.from_trimesh(two_sided(render_mesh) if args.two_sided else render_mesh, smooth=False))
     cam = pyrender.PerspectiveCamera(yfov=np.deg2rad(40))
@@ -275,7 +325,7 @@ def main() -> None:
 
     scene_dir = out.parent
     np.save(scene_dir / args.poses_name, np.stack(poses))
-    folder_meta = {"texture": args.texture, "seed": args.seed, "poses": args.poses_name, "supersample": ss,
+    folder_meta = {"texture": args.texture, "refine": args.refine, "seed": args.seed, "poses": args.poses_name, "supersample": ss,
                    "srgb": bool(args.srgb), "light": args.light, "ambient": args.ambient, "renderer": f"pyrender {pyrender.__version__}, PyOpenGL platform "
                    f"{os.environ.get('PYOPENGL_PLATFORM', 'default')}",
                    "elevations": elevations, "views_per_ring": args.n, "azimuth_offset_deg": args.azimuth_offset}
