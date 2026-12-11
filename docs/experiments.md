@@ -15,10 +15,9 @@ done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries belo
        entry). VGGT's cameras failed on the skateboard and the lamp (RMS 2.7 / 2.0 after Sim(3), 0.03-0.05 on the
        other three; their points are 100% outliers), so their TSDF-start runs are not the object and stay out of the
        means; their GT starts are fine.
-2. [~] **Fair-camera check:** E1bg, a5, c5 from the 3 set B TSDF starts with the pipeline's own VGGT cameras (queue
-       43653616), and Sim(3)-ICP Chamfer (`scripts/icp_chamfer.py`; step 2's runs done: TSDF starts a5 x0.84 -> x0.90
-       after ICP, c5 x0.73 -> x0.78). Report job 43653635 -> `docs/results/2026-12-11_camera_check.md`. Until it is in,
-       the geometry claim stays "cleaning, not refinement".
+2. [x] **Fair-camera check:** done (camera_check entry). With VGGT cameras the TSDF-start gains hold (a5 x0.87,
+       c5 x0.75; after ICP x0.90 / x0.79, as with GT cameras); the appearance gain mostly does not (+1.97 -> +0.58 dB
+       on the object for a5). Claim: cleaning and denoising of the pipeline's start, no refinement of a good mesh.
 3. [x] **(e) normal-part smoothing with a fold guard:** done (entry below). The guard stops flips (0.0-0.1%), but
        the runs that keep a colour effect (e5: a third of E2bg's) fail the geometry rule (Chamfer x1.22-1.30, NC
        0.72); e5slow is valid with no effect left. Not run on ShapeNet.
@@ -63,6 +62,21 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  camera_check (plan of 11 Dec, item 2: Route A with the pipeline's own VGGT cameras)
+Goal: how much of the TSDF-start gain (a5 x0.84, c5 x0.73) is the GT training cameras correcting VGGT's pose error.
+Input: the 3 set B TSDF starts; E1bg, a5, c5 trained with the VGGT cameras mapped into the GT frame by
+  `align/sim3.json` (held-out views keep the render cameras); 9 runs, queue 43653616 (00:50-01:23); ICP and report
+  run inside job 43653670's allocation: `outputs/icp_chamfer_vggtcam.json`, `docs/results/2026-12-11_camera_check.md`.
+Result (mean of 3; GT cameras -> VGGT cameras): mapped pose error 0.02-0.09 RMS (cameras 3.0 away), 0.4-0.9 deg.
+  - Chamfer after / before: a5 0.843 -> 0.866, c5 0.731 -> 0.752; after ICP a5 0.901 -> 0.898, c5 0.783 -> 0.786.
+  - PSNR on the object: E1bg 24.90 -> 23.74, a5 26.87 -> 24.32, c5 26.73 -> 24.03 (gain over frozen +1.97 / +1.83
+    -> +0.58 / +0.29 dB); held-out PSNR a5 23.60 -> 22.39, c5 26.36 -> 24.46.
+Notes: the GT cameras account for ~0.02 of the Chamfer gain (a tenth); after ICP the gains are identical. The
+  geometry claim is now "cleaning and denoising of the pipeline's start mesh, with its own cameras; no refinement
+  of a good mesh". The appearance gain does need exact cameras: pose refinement during training is the next thing
+  to try. 697228 carries most of the pose error (one camera 0.39 off) and loses most (a5 x0.88 -> x0.92).
+Next: meeting summary; pose refinement as a question for the meeting.
 
 ### 2026-12-11  shapenet_labels (step 3: which material each training camera sees, for the colour-edge test)
 Goal: material boundaries on the ShapeNet GT that match what the training photos show.
