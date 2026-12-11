@@ -57,7 +57,7 @@ Job ids and outputs: `docs/experiments.md` -> Next up.
 1. VGGT-camera GT starts land -> report job 43653975 (`scripts/icp_chamfer.py`, `scripts/camera_check_report.py
    --start gtref`) -> does the small refinement of good starts survive the pipeline's poses? -> geometry claim.
 2. Republish the meeting page with the final numbers by 11 am.
-3. Clear the scratch in `outputs/tmp/`.
+3. Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited in the log (179 MB in all).
 
 ## Open questions
 

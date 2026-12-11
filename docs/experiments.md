@@ -118,10 +118,11 @@ Result: pipeline per object (VGGT cameras vs render cameras, RMS after Sim(3); p
     size bias). F1@0.01 up on 4 of 5 (laptop down 0.80 -> 0.78).
   - VGGT on the procedural-texture photos of the same objects (control prep): cameras fit on all five, skateboard
     0.058 and lamp 0.041 included.
-  - Colour-edge effect of E2bg (edge length on the material boundaries after training, own colours minus the control:
+  - Colour-edge effect of E2bg (share of the edge length on the material boundaries after training, own colours minus the control:
     same object, procedural texture; controls 43653653, 02:55-03:18, checks in 43653922 / 43653956): GT starts (the
     same start mesh in both) +0.051 (guitar +0.081, lamp +0.100, laptop +0.109, bench +0.012, skateboard -0.048);
-    TSDF starts (own VGGT runs, different start meshes) +0.069 (guitar +0.105, laptop +0.092, bench +0.011).
+    TSDF starts (own VGGT runs, different start meshes) +0.069 (guitar +0.105, laptop +0.092, bench +0.011). On the
+    edges no flipped face touches (folds excluded): GT starts +0.047, TSDF starts +0.050.
 Notes: on real objects the TSDF-start cleaning is stronger than on Thingi (x0.59 / x0.40 vs x0.84 / x0.73), and c5's
   shrinking flips a fifth of those faces: only a5 stays under the 5% rule. From GT starts both refine a little after
   ICP (x0.96, thin parts: guitar and lamp x0.91-0.93), where Thingi got worse (x1.04): with GT cameras; the

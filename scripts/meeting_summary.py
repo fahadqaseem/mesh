@@ -271,20 +271,27 @@ def shapenet_section() -> list[str]:
                      f"{f(mean([c['edge_length_on_boundary_before'] for c in cb]), 3)} / "
                      f"{f(mean([c['edge_length_on_boundary_after'] for c in cb]), 3)} |")
         pairs = {i: [] for i in INPS}
+        unflipped = {i: [] for i in INPS}      # the same share over the edges no flipped face touches (folds excluded)
         for s in picks:
             for i in INPS:
                 a = jload(root / s / f"{i}_E2bg" / "colour_boundary.json")
                 b = jload(root / f"{s}_proc" / f"{i}_E2bg" / "colour_boundary.json")
                 if a and b and ok(s, i):
                     pairs[i].append(a["edge_length_on_boundary_after"] - b["edge_length_on_boundary_after"])
+                    ua, ub = a.get("edge_length_on_boundary_after_unflipped"), b.get("edge_length_on_boundary_after_unflipped")
+                    if ua is not None and ub is not None:
+                        unflipped[i].append(ua - ub)
 
-        def effect(xs: list[float]) -> str:
-            return (f"{f(mean(xs), 3, sign=True)} over {len(xs)} objects (range {min(xs):+.3f} to {max(xs):+.3f})"
-                    if xs else f"{PENDING} (control runs)")
-        L += ["", "Colour-edge effect of free vertices (E2bg) on real material colours: edge length on the material "
-              "boundaries after training, own colours minus the control (same object, procedural texture). GT starts "
-              f"(the same start mesh in both): {effect(pairs['gtref'])}. TSDF starts (each from its own VGGT run, so "
-              f"the start meshes differ): {effect(pairs['tsdf'])}."]
+        def effect(i: str) -> str:
+            xs, us = pairs[i], unflipped[i]
+            if not xs:
+                return f"{PENDING} (control runs)"
+            return (f"{f(mean(xs), 3, sign=True)} over {len(xs)} objects (range {min(xs):+.3f} to {max(xs):+.3f}; "
+                    f"on the edges no flipped face touches {f(mean(us), 3, sign=True) if us else '-'})")
+        L += ["", "Colour-edge effect of free vertices (E2bg) on real material colours: share of the edge length on the "
+              "material boundaries after training, own colours minus the control (same object, procedural texture). "
+              f"GT starts (the same start mesh in both): {effect('gtref')}. TSDF starts (each from its own VGGT run, "
+              f"so the start meshes differ): {effect('tsdf')}."]
         # GT starts per object: on Thingi a5 / c5 left them as they were (x1.01); the VGGT-camera columns are the same
         # runs trained with the pipeline's cameras (outputs/routeA_shapenet_vggtcam, objects whose cameras fit)
         vroot = Path("outputs/routeA_shapenet_vggtcam")
