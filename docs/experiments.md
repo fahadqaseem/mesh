@@ -16,9 +16,9 @@ done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries belo
        43653616), and Sim(3)-ICP Chamfer (`scripts/icp_chamfer.py`; step 2's runs done: TSDF starts a5 x0.84 -> x0.90
        after ICP, c5 x0.73 -> x0.78). Report job 43653635 -> `docs/results/2026-12-11_camera_check.md`. Until it is in,
        the geometry claim stays "cleaning, not refinement".
-3. [~] **(e) normal-part smoothing with a fold guard:** 24 runs on the patch shape and its procedural control, both
-       starts (queue 43653603; report 43653634 -> `docs/results/2026-12-11_routeA_normal_smoothing.md`). If it keeps
-       the colour-edge effect with < 5% flipped faces: run it on the ShapeNet objects too.
+3. [x] **(e) normal-part smoothing with a fold guard:** done (entry below). The guard stops flips (0.0-0.1%), but
+       the runs that keep a colour effect (e5: a third of E2bg's) fail the geometry rule (Chamfer x1.22-1.30, NC
+       0.72); e5slow is valid with no effect left. Not run on ShapeNet.
 4. [~] **TSDF min_views 2 and 3 at 24 views**, for the next round only (step 3 keeps min_views 1): 43653614, 12 shapes,
        one VGGT pass per shape (step 1 kept no depth maps) -> `scripts/tsdf_minviews_report.py`.
 5. [~] **Clean-up before export** (`photo2mesh.mesh.cleanup`: zero-area faces, pieces under 1% of the area):
@@ -60,6 +60,30 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  routeA_normal_smoothing (plan of 11 Dec, item 3: (e) normal-part smoothing with a fold guard)
+Goal: keep E2bg's colour-edge effect (edges sliding onto colour boundaries) without its 44% flipped faces: the
+  (a)-type Laplacian on the normal part of the displacement only (sliding free), plus a guard on faces that turn
+  more than 90 deg from their start normal.
+Input: thingi_105924 with hard-edged colour patches and with the procedural texture (the control), both starts
+  (TSDF, GT), v24 rig, 8 held-out views; 6 variants x 2 textures x 2 starts = 24 runs.
+Config: `slurm/routeA2.sbatch` variants e5 (`--smooth normal_lap --smooth_kappa 0.5 --fold_guard 0.1`, random
+  background), e05 (kappa 0.05), e5slow (e5 on E2bgslow), e5g60 (guard from 60 deg, `--fold_cos 0.5`), e5nf (no
+  guard), E2bgfg (E2bg + guard only). Queue 43653603 (2 GPU workers, 00:18-01:12); colour check + report run inside
+  another job's allocation (CPU queue full): `docs/results/2026-12-11_routeA_normal_smoothing.md`.
+Result (colour-edge effect = edge share on a colour boundary, patch photos minus control; TSDF / GT start;
+  E2bg +0.104 / +0.106, a5 and c5 0.000; Chamfer after / before = mean of the procedural runs, rule <= 1.05):
+  - e5: effect +0.035 / +0.030, flipped 0.1%, Chamfer 1.28, NC 0.90 -> 0.72, AR >= 10 on 37% of faces.
+  - e05: +0.025 / +0.014, 0.0%, Chamfer 1.26. e5g60: +0.018 / +0.015, 0.0%, 1.22.
+  - e5slow: +0.006 / +0.003, 0.0%, Chamfer 0.94, held-out PSNR 27.30 (c5 27.79, a5 26.42): valid, effect gone.
+  - E2bgfg: +0.064 / +0.062, 0.0%, Chamfer 1.30 (patch GT start 1.63), NC 0.60.
+  - e5nf: +0.087 / +0.090, 44.5% flipped, Chamfer 0.87, F1 0.79.
+Notes: the guard stops flips (0.0-0.1% in every guarded run) but not slivers: with sliding free, vertices bunch up
+  and normals roughen, so every guarded run that keeps a colour effect fails the geometry rule, and the one inside
+  it (e5slow) has no effect left. Valid by the fixed rule: a5, c5, e5slow; best still c5. Not run on ShapeNet (the
+  plan's condition, the effect with < 5% flipped faces inside the geometry rule, is not met).
+Next: decide whether a sliding term worth keeping needs a sliver guard too (an aspect-ratio or area term), or
+  whether colour alignment belongs in a remeshing step rather than in vertex motion (question for the meeting).
 
 ### 2026-12-11  icp_chamfer (plan of 11 Dec, item 2, part 1: step 2's runs scored after a Sim(3) ICP alignment)
 Goal: how much of the TSDF-start Chamfer gain of a5 / c5 (x0.84 / x0.73) is only a frame (pose, scale) correction.
