@@ -1,42 +1,45 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 01:36 (session paused at the usage limit; jobs keep running).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 03:15 (overnight block; jobs running).
 Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
-(slug 5e49d8a2-06f0-4073-80d6-665c234194a2), built from `docs/results/2026-12-11_meeting_summary.md` by
-`scripts/summary_page.py`.
+(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1796976560-a7ad), built from
+`docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
 
-## Now (11 Dec, night): plan of 11 Dec (`docs/decisions.md`)
+## Now (11 Dec, 03:15): plan of 11 Dec (`docs/decisions.md`)
 
-Job ids and outputs: `docs/experiments.md` → Next up.
+Job ids and outputs: `docs/experiments.md` -> Next up.
 
-1. **Step 3, ShapeNet** (guitar, skateboard, laptop, lamp, bench): the pipeline ran; prep done; the 50 Route A runs
-   started 01:28 (1 of 3 GPU workers so far); control (procedural texture, E2bg) prep waits for a GPU.
-   - VGGT's cameras failed on the skateboard and the lamp (RMS 2.7 / 2.0 after Sim(3); 0.03-0.05 on the other
-     three): their TSDF starts are not the object and stay out of the means; their GT starts are fine.
-   - Material boundaries now come from face-index renders matched to the training photos (ShapeNet holds
-     coincident faces of different materials; ray casting drew boundaries across plain surfaces).
-2. **Fair-camera check: done.** With VGGT cameras the TSDF-start gains hold (a5 x0.87, c5 x0.75; after ICP
-   x0.90 / x0.79, identical to GT cameras). The appearance gain mostly does not (+1.97 -> +0.58 dB on the object for
-   a5). Claim: cleaning and denoising of the pipeline's start, no refinement of a good mesh.
-3. **(e) normal-part smoothing: done, no clean pass.** The guard stops flips (0.0-0.1%), but e5 keeps a third of
-   E2bg's colour-edge effect only outside the geometry rule (Chamfer x1.28, NC 0.72, slivers); e5slow is valid with
-   no effect left. Not run on ShapeNet.
-4. **TSDF min_views 2 / 3:** 2 of 12 shapes done; the rest waits behind step 3 on purpose (low priority).
-5. **Clean-up before export: done.** Only detached floaters go: a5 + clean-up held-out 27.02 vs c5 27.89, Chamfer
-   x0.83 vs x0.73; on 77949 the floaters are attached and only c5 removes them.
-6. **Meeting summary:** published 01:30, republished 01:32 (version 1796970715-0513). Still to do: regenerate with
-   `scripts/meeting_summary.py` once step 3 lands, run colour_boundary_check on the ShapeNet E2bg runs and their
-   `_proc` controls, fill section 6 in the key points, rebuild with `scripts/summary_page.py`, republish. Due 11 am.
+1. **Step 3, ShapeNet: 50 of 50 runs done** (routeA_shapenet entry; `docs/results/2026-12-11_routeA_shapenet.md`).
+   - The held-out photos were wrong: rendered by another process, they showed other materials where faces coincide
+     (black headstocks instead of red). Re-rendered in the training photos' draw order, every run re-scored
+     (shapenet_heldout_fix entry); on-object PSNR had come out at 12-15 dB.
+   - TSDF starts (guitar, laptop, bench): Chamfer a5 x0.59 (4% flipped), c5 x0.40 (19% flipped), E2bg x0.31 (41%):
+     on real objects only a5 stays under the 5% rule.
+   - GT starts after Sim(3) ICP: a5 x0.96, c5 x0.96 (guitar and lamp x0.91-0.93, laptop none): a small refinement
+     Thingi did not show, with GT cameras. The same runs with VGGT cameras are queued (43653903, 9 runs).
+   - On the object: E2bg +7.9 dB, a5 +3.2, c5 +2.0 over frozen.
+   - VGGT's cameras fail on the plain skateboard and lamp (RMS 2.7 / 2.0) and work on the same objects with a
+     procedural texture (0.06 / 0.04).
+   - Controls (procedural texture, E2bg, 10 runs) running: 43653653 -> the colour-edge effect.
+2. **Fair-camera check: done.** TSDF-start gains hold with VGGT cameras (after ICP identical); the appearance gain
+   mostly does not (+1.97 -> +0.58 dB on the object for a5).
+3. **(e) normal-part smoothing: done, no clean pass;** not run on ShapeNet.
+4. **TSDF min_views 2 / 3:** 3 of 12 shapes done; the rest runs after the controls (nice 50: behind our step 3
+   jobs, ahead of the other users' queue).
+5. **Clean-up before export: done.** Only detached floaters go: a5 + clean-up 27.02 vs c5 27.89 dB held-out.
+6. **Meeting summary:** republished 03:09 with step 3's results. To add: the controls' colour-edge effect, the
+   VGGT-camera GT starts, item 4. Due 11 am.
 
 ## What works
 
-- **Whole pipeline on the Grid:** render → VGGT → TSDF → alignment → points vs GT → MeshFlow → protocol v1.
+- **Whole pipeline on the Grid:** render -> VGGT -> TSDF -> alignment -> points vs GT -> MeshFlow -> protocol v1.
 - **Grid renders match the Mac renders** (`render_views.py --preset grid`); ShapeNet glTF objects with their own
-  materials (opaque, two-sided), with the procedural texture (`--refine edges`), and as face-index labels matched to
-  the photos (`--labels --check-against`).
+  materials (opaque, two-sided), with the procedural texture (`--refine edges`), as face-index labels matched to
+  the photos (`--labels --check-against`), and held-out views in the training photos' draw order
+  (`scripts/shapenet_consistent_heldout.py`; finished runs re-scored by `scripts/rescore_heldout.py`).
 - **Slurm:** GPU jobs on galhp (L40S) or gmsap (H200); CPU jobs on mdtp without mdt25. When the CPU queue is full,
-  short CPU steps run inside one of our running GPU jobs (`srun --jobid=<id> --overlap`; set SLURM_SUBMIT_DIR before
-  sourcing `slurm/common.sh`).
+  short CPU steps run inside one of our running GPU jobs (`srun --jobid=<raw job id> --overlap`; an array task's raw
+  id from `squeue -o %A`; set SLURM_SUBMIT_DIR before sourcing `slurm/common.sh`).
 - **Route A:** TS+ from the MeshFlow mesh with fixed faces; variants E1/E2, random background, slow vertices, (a)-(e);
   training cameras from GT or from the pipeline's VGGT run.
 - **Measurements:** held-out PSNR (whole image and on the object), Chamfer, flips, Sim(3)-ICP Chamfer,
@@ -44,24 +47,29 @@ Job ids and outputs: `docs/experiments.md` → Next up.
 
 ## Blocked
 
-- **GPUs and the CPU queue are busy tonight;** everything is submitted with dependencies. VGGT on plain,
-  near-symmetric ShapeNet objects (2 of 5) gives wrong cameras: not ours to fix tonight (question below).
+- **Nothing blocked; GPUs are the pace.** The GPU partitions are full of multi-day jobs; ours are at the top of the
+  priority list, so each GPU we free passes to our next job (order: controls, item 4, VGGT-camera GT starts). mdtp
+  (CPU) jobs wait long, so CPU steps run inside our GPU jobs.
 
 ## Next 3 steps
 
-1. Clean-up rows; step 3 results and the ShapeNet colour-edge effect against its control (colour_boundary_check
-   on the E2bg runs and their `_proc` controls).
-2. Item 4 once step 3 has its GPUs: raise the tsdf-mv priority, then `scripts/tsdf_minviews_report.py`.
+1. Controls land -> `colour_boundary_check.py` on the E2bg runs and their `_proc` controls (the GT-start pairs share
+   the start mesh; the TSDF pairs come from different VGGT runs) -> summary.
+2. Item 4 -> `scripts/tsdf_minviews_report.py`; VGGT-camera GT starts -> `scripts/icp_chamfer.py` and
+   `scripts/camera_check_report.py --start gtref`.
 3. Republish the meeting page with the final numbers by 11 am.
 
 ## Open questions
 
 - **For Prof. Zhong, at the meeting:** MeshFlow retraining (`docs/meshflow_training_plan.md` section 7); whether
-  colour alignment belongs in a remeshing step rather than in vertex motion (every sliding variant degrades the mesh:
-  flips without the guard, slivers with it); pose refinement during training (the appearance gain needs exact
-  cameras); what the points stage should do on plain, symmetric objects (VGGT failed on 2 of 5 ShapeNet objects).
-- **For Fahad, after tonight:** min_views 2 or 3 for the next round (item 4); whether to run e5 on ShapeNet anyway,
-  for the colour effect on real materials, despite its geometry (not run: the plan's condition is not met).
+  colour alignment belongs in a remeshing step rather than in vertex motion (every sliding variant degrades the mesh);
+  pose refinement during training (the appearance gain needs exact cameras); a5 or c5 for real objects (c5 flips 19%
+  of faces on ShapeNet's TSDF starts); what the points stage should do for objects with plain materials (VGGT's
+  cameras fail on the plain skateboard and lamp and work once a texture is painted on).
+- **For Fahad:** a5 as the default from now on? (c5 cleans more but fails the flip rule on ShapeNet; you asked to
+  keep both through step 3.) Widen the geometry claim to "cleaning, and a small refinement of good starts"? Only if
+  the VGGT-camera GT-start runs keep it (pending). min_views 2 or 3 for the next round (item 4, pending). e5 on
+  ShapeNet anyway, for the colour effect on real materials (not run: the plan's condition is not met)?
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
