@@ -1,8 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=p2m-cleanup
-#SBATCH --partition=galhp
+#SBATCH --partition=galhp,gmsap
 #SBATCH --qos=gpu
-#SBATCH --gres=gpu:nvidia_l40s:1
+#SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
 #SBATCH --time=01:00:00
