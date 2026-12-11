@@ -216,7 +216,11 @@ def material_alpha(part: trimesh.Trimesh) -> int:
 
 def rank_key(row: dict) -> tuple:
     """Eligible first, then more colour groups, then less surface unseen by the rig."""
-    return (not row.get("eligible"), -int(row.get("n_colours") or 0), float(row.get("unseen_by_rig") or 1.0))
+    unseen = row.get("unseen_by_rig")
+    # a share of exactly 0.0 is the best value, not a missing one (`or 1.0` ranked such models last; fixed 11 Dec,
+    # after the per-synset passes of job 43653609; the merge, which reads the values as strings, ranked correctly)
+    return (not row.get("eligible"), -int(row.get("n_colours") or 0),
+            float(unseen) if unseen not in (None, "") else 1.0)
 
 
 def best_per_synset(rows: list[dict], k: int) -> tuple[dict[str, list[dict]], list[dict]]:

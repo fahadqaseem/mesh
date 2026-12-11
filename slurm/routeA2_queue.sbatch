@@ -21,7 +21,9 @@ W=${WORKERS:-4}
 DEADLINE=$(( $(date +%s) + ${BUDGET_MIN:-170} * 60 ))
 MARGIN=$(( ${MARGIN_MIN:-20} * 60 ))
 tag="${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID:-0}"
-echo "[job] $SLURM_JOB_NAME $tag on $(hostname) at $(date -Is); git $(git rev-parse --short HEAD); $W workers ($RIG)"
+RUNNER=$Q/routeA2.sbatch     # the copy routeA2_submit.sh took (queues made before 11 Dec 01:00 have none)
+[ -f $RUNNER ] || RUNNER=slurm/routeA2.sbatch
+echo "[job] $SLURM_JOB_NAME $tag on $(hostname) at $(date -Is); git $(git rev-parse --short HEAD); $W workers ($RIG); runs $RUNNER"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 
 claim() {   # print the claimed run index, or nothing when the queue is empty
@@ -37,7 +39,7 @@ worker() {
     idx=$(claim)
     [ -n "$idx" ] || break
     echo "[worker $1] run $idx started $(date +%T)"
-    if SLURM_ARRAY_TASK_ID=$idx MODE=run bash slurm/routeA2.sbatch > logs/p2m-routeA2-run$idx-$tag.out 2>&1; then
+    if SLURM_ARRAY_TASK_ID=$idx MODE=run bash $RUNNER > logs/p2m-routeA2-run$idx-$tag.out 2>&1; then
       mv $Q/taken/$idx $Q/done/$idx
       echo "[worker $1] run $idx done $(date +%T): $(grep '\[tsplus_mesh_eval\]' logs/p2m-routeA2-run$idx-$tag.out | cut -c1-160)"
     else

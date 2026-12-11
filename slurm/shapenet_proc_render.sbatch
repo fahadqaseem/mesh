@@ -26,4 +26,18 @@ while IFS=$'\t' read -r s src; do
   $PY scripts/render_views.py $common --out data/scenes_heldout/$s/images_proc --n 4 --elevations 35,5 --azimuth-offset 10 \
     || { echo "[render] $s FAILED"; exit 1; }
 done < $LIST
+# Route A's prep reads gt_cam_poses.npy: the control is fair only if the procedural renders used the same cameras
+$PY - "$LIST" <<'PYEOF' || exit 1
+import sys
+import numpy as np
+for line in open(sys.argv[1]):
+    s = line.split("\t")[0].strip()
+    if not s or s.startswith("#"):
+        continue
+    for root in ("data/scenes_r24", "data/scenes_heldout"):
+        a, b = np.load(f"{root}/{s}/gt_cam_poses.npy"), np.load(f"{root}/{s}/gt_cam_poses_proc.npy")
+        err = float(np.abs(a - b).max()) if a.shape == b.shape else float("inf")
+        print(f"[check] {root}/{s}: {len(b)} poses, max difference to the original renders' {err:.2e}")
+        assert err < 1e-6, "procedural renders used other cameras"
+PYEOF
 echo "[job] done $(date -Is)"

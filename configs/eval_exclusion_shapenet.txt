@@ -1,0 +1,7 @@
+# ShapeNet objects used for evaluation (<synset>/<model id>). They never enter MeshFlow training: the data
+# loader drops these IDs from every split (docs/meshflow_training_plan.md; Fahad, 10 Dec). Append only.
+02828884/1bace34d2c1dc49b3b5ee89f1f802f5a
+03467517/e0d1720034ed6333542e93670cfd32f
+03636649/4ac2d95bbb9c03d1e5fc53e1eb2fc4a7
+03642806/3e9af28eb2d6e216a4e3429ccb8eaf16
+04225987/e7c330f4c4421dbb24e49a3e82c3d033

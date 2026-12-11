@@ -20,7 +20,10 @@ sb() { local label=$1; shift; if [ -n "${DRY:-}" ]; then echo "+ sbatch $*" >&2;
 P=$(sb prep --parsable $DEP $G --mem=40G --array=0-$(( ${#TOK[@]} - 1 )) --time=01:30:00 --export=ALL,MODE=prep slurm/routeA2.sbatch)
 if [ -n "${QUEUE:-}" ]; then
   [ -e "$QUEUE" ] && { echo "queue folder $QUEUE exists already: give a new one" >&2; exit 1; }
-  [ -n "${DRY:-}" ] || { mkdir -p $QUEUE/todo; for i in $(seq 0 $(( N - 1 ))); do touch $QUEUE/todo/$i; done; }
+  # the workers run a copy of slurm/routeA2.sbatch taken now: bash reads a script while it runs, so editing the file
+  # during a run broke two runs of 11 Dec ("syntax error near unexpected token", after their evaluation had finished)
+  [ -n "${DRY:-}" ] || { mkdir -p $QUEUE/todo; for i in $(seq 0 $(( N - 1 ))); do touch $QUEUE/todo/$i; done
+                         cp slurm/routeA2.sbatch $QUEUE/routeA2.sbatch; }
   export QUEUE
   R=$(sb queue --parsable --dependency=afterok:$P --partition=${GPU_PARTITIONS:-galhp,gmsap} \
         --array=0-$(( ${QUEUE_JOBS:-3} - 1 )) --export=ALL slurm/routeA2_queue.sbatch)
