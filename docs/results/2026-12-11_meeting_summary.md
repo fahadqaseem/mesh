@@ -1,6 +1,6 @@
 # photo2mesh: summary for the meeting of Fri 11 Dec 2026
 
-*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:54 from the run outputs; sections 7 and 8 (items B and C of the second plan of 11 Dec) added by hand at 10:20 and 10:55; since this morning a5 is the main Route A variant and min_views 2 the TSDF default (Fahad); "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
+*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:54 from the run outputs; sections 7 and 8 (items B and C of the second plan of 11 Dec) added by hand at 10:20 and 10:45; since this morning a5 is the main Route A variant and min_views 2 the TSDF default (Fahad); "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
 
 <!-- interp -->
 - **Rig:** 24 views kept: best F1 (0.66) and NC (0.87), least uncovered surface (16%); it carries more outliers

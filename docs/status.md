@@ -1,12 +1,12 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 10:55 (second part of the plan of
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 10:50 (second part of the plan of
 11 Dec done: A, B, C; no jobs running).
 Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
-(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004019-480f: section 7 = item B, section 8 = item C, both
+(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004062-75c6: section 7 = item B, section 8 = item C, both
 added by hand), built from `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
 
-## Now (11 Dec, 10:55): plan of 11 Dec, second part (Fahad, 08:15; `docs/decisions.md`): all done
+## Now (11 Dec, 10:50): plan of 11 Dec, second part (Fahad, 08:15; `docs/decisions.md`): all done
 
 A. **a5 is the main Route A variant:** recorded; c5 stays as a comparison.
 B. **Updating the connectivity (Prof. Zhong, 7 Dec): done, it does not work** (`docs/results/2026-12-11_connectivity_repair.md`;
