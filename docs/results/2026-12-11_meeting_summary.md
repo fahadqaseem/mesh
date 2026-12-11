@@ -1,6 +1,6 @@
 # photo2mesh: summary for the meeting of Fri 11 Dec 2026
 
-*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:47 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
+*Built by `scripts/meeting_summary.py` on Fri 11 Dec, 03:54 from the run outputs; "pending" = the job has not finished. Full reports: `docs/results/2026-12-10_rigs.md`, `2026-12-10_routeA2.md`, `2026-12-11_*.md`.*
 
 <!-- interp -->
 - **Rig:** 24 views kept: best F1 (0.66) and NC (0.87), least uncovered surface (16%); it carries more outliers
@@ -17,8 +17,9 @@
   own cameras; no refinement of a good mesh.** With VGGT cameras the TSDF-start gains hold (a5 x0.87, c5 x0.75;
   after Sim(3) ICP x0.90 / x0.79, identical to GT cameras), so the GT cameras explain 15% of a5's gain and 8% of
   c5's. The appearance gain does need exact cameras: +1.97 -> +0.58 dB on the object for a5 (section 5). On
-  ShapeNet the GT starts improve a little even after ICP (x0.96, with GT cameras), so "no refinement of a good
-  mesh" holds on Thingi only; the VGGT-camera runs are queued (section 6).
+  ShapeNet the GT starts improve a little even after ICP with GT cameras (x0.96), but not with the pipeline's VGGT
+  cameras (x1.02 on the 3 objects whose cameras fit, against x0.97-0.98 with GT cameras on the same 3): the claim
+  holds on ShapeNet too, and that refinement, like the appearance gain, needs exact cameras (section 6).
 - **Clean-up before export (item 5):** dropping zero-area faces and pieces under 1% of the area only changes the
   TSDF starts with detached floaters. On 105924, a5 + clean-up matches c5's Chamfer (3.98 vs 4.02) and gets within
   1.5 dB; on 77949 the floaters are attached to the surface and only c5's shrinking removes them (Chamfer 6.16 vs
@@ -40,7 +41,8 @@
   on Thingi (Chamfer a5 x0.59, c5 x0.40, E2bg x0.31; the starts carry floaters and fused parts), but c5 flips 19% of
   their faces (Thingi 3%) and a5 4%, so on real objects only a5 stays under the 5% rule. From GT starts both improve
   a little even after ICP (a5 x0.96, c5 x0.96; guitar and lamp x0.91-0.93, laptop none), unlike Thingi (x1.04 after
-  ICP); this is with GT cameras, and the same runs with VGGT cameras are queued. On the object: a5 +3.2 dB, c5 +2.0,
+  ICP), but only with GT cameras: with the pipeline's VGGT cameras the same starts end at x1.02 (guitar x0.92 ->
+  x1.01-1.02). On the object: a5 +3.2 dB, c5 +2.0,
   E2bg +7.9 (44% flipped).
 - **ShapeNet, colour edges:** free vertices (E2bg) move edges onto the real material boundaries too: +0.05 edge share
   on the boundaries over the control from the GT starts (same start mesh; guitar, lamp, laptop +0.08 to +0.11, as
@@ -48,7 +50,8 @@
   so it is not folds piling up on the boundaries. a5 and c5 show none (0.162 and 0.177 from 0.166). As on Thingi, it
   comes only with free vertices and 44% flipped faces.
 - **For Prof. Zhong:** the MeshFlow training questions; is colour alignment a remeshing step rather than vertex
-  motion (every sliding variant degrades the mesh); pose refinement during training for the appearance gain; a5 or
+  motion (every sliding variant degrades the mesh); pose refinement during training (the appearance gain and the
+  small refinement of good starts both need exact cameras); a5 or
   c5 for real objects (c5 cleans more but flips 19% of faces on ShapeNet's TSDF starts); what the points stage should
   do for objects with plain materials (VGGT's cameras fail on the plain skateboard and lamp, and work once a texture
   is painted on).
@@ -159,11 +162,11 @@ GT starts per object (MeshFlow on 4k GT samples): Chamfer after / before, raw an
 
 | object | GT start: Chamfer x100 (ICP scale) | a5: raw / after ICP | c5: raw / after ICP | E2bg: raw | F1@0.01: start / a5 / c5 | a5, VGGT cameras: raw / after ICP | c5, VGGT cameras: raw / after ICP |
 |---|---|---|---|---|---|---|---|
-| guitar (e0d172) | 1.76 (0.990) | 0.918 / 0.924 | 0.903 / 0.924 | 0.786 | 0.72 / 0.77 / 0.79 | pending | pending |
+| guitar (e0d172) | 1.76 (0.990) | 0.918 / 0.924 | 0.903 / 0.924 | 0.786 | 0.72 / 0.77 / 0.79 | 0.993 / 1.010 | 0.992 / 1.021 |
 | skateboard (e7c330) | 1.48 (0.994) | 0.940 / 0.962 | 0.967 / 0.984 | 0.925 | 0.86 / 0.93 / 0.92 | n/a: cameras failed | n/a: cameras failed |
-| laptop (3e9af2) | 3.10 (0.995) | 0.989 / 1.023 | 0.990 / 1.022 | 1.185 | 0.80 / 0.78 / 0.78 | pending | pending |
+| laptop (3e9af2) | 3.10 (0.995) | 0.989 / 1.023 | 0.990 / 1.022 | 1.185 | 0.80 / 0.78 / 0.78 | 1.014 / 1.044 | 1.000 / 1.037 |
 | lamp (4ac2d9) | 1.38 (0.996) | 0.870 / 0.914 | 0.891 / 0.927 | 0.999 | 0.84 / 0.91 / 0.89 | n/a: cameras failed | n/a: cameras failed |
-| bench (1bace3) | 2.03 (0.986) | 0.970 / 0.986 | 0.946 / 0.962 | 0.874 | 0.89 / 0.97 / 0.97 | pending | pending |
+| bench (1bace3) | 2.03 (0.986) | 0.970 / 0.986 | 0.946 / 0.962 | 0.874 | 0.89 / 0.97 / 0.97 | 1.008 / 1.015 | 0.987 / 0.996 |
 
 ![ShapeNet before / after: TSDF starts of the guitar, the laptop and the bench, whose VGGT cameras fit](figures/2026-12-11_routeA_shapenet_before_after_cameras_ok.jpg)
 

@@ -5,8 +5,8 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 ## Next up
 Plan of 11 Dec (Fahad, 00:08; `docs/decisions.md`, 2026-12-11), in order. Steps 1 and 2 of the plan of 10 Dec are
 done (rig: 24 views; Route A: c5 best by the rule, a5 close second; entries below).
-1. [~] **Step 3, ShapeNet:** 50 of 50 runs and the 10 controls done (routeA_shapenet entry: colour-edge effect
-       +0.05 from GT starts); GT starts with VGGT cameras queued (43653903). On the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 83 of
+1. [x] **Step 3, ShapeNet:** done: 50 runs and the 10 controls (routeA_shapenet entry: colour-edge effect +0.05
+       from GT starts); GT starts with VGGT cameras (camera_check_shapenet entry: no refinement left, x1.02 after ICP). On the glTF copy (the access covers `ShapeNet/shapenetcore-gltf` only). Screen: 83 of
        800 candidates (10 categories x 80) eligible; picked guitar, skateboard, laptop, lamp, bench
        (`configs/shapenet_shapes.txt`; MeshFlow training must drop them: `configs/eval_exclusion_shapenet.txt`).
        Submitted 00:39: pipeline 43653647 -> prep 43653648 -> 50 Route A runs (E1, E1bg, c5, a5, E2bg x 2 starts,
@@ -67,6 +67,28 @@ Next:
 
 ## Runs
 
+### 2026-12-11  camera_check_shapenet (step 3 follow-up to item 2: ShapeNet GT starts with the pipeline's VGGT cameras)
+Goal: the ShapeNet GT starts improved a little even after ICP (a5 / c5 x0.96 over 5 objects) with GT cameras, which
+  Thingi never showed: does it survive the pipeline's own cameras?
+Input: guitar, laptop, bench (the 3 objects whose VGGT cameras fit), GT start (MeshFlow on 4k GT samples), own
+  material colours; E1bg, a5, c5 trained with the VGGT cameras mapped into the GT frame by `align/sim3.json`, as in
+  the camera_check entry (held-out views keep the render cameras); 9 runs, queue 43653903 (03:36-03:52).
+Config: `slurm/shapenet_vggtcam_report.sbatch` (job 43653975): `scripts/icp_chamfer.py` ->
+  `outputs/icp_chamfer_shapenet_vggtcam.json`; `scripts/camera_check_report.py --start gtref` ->
+  `docs/results/2026-12-11_camera_check_shapenet_gtref.md`.
+Result (mean of 3; GT cameras -> VGGT cameras): pose error 0.03-0.05 RMS (cameras 3 away), 0.5-0.7 deg mean.
+  - Chamfer after ICP: a5 x0.978 -> x1.023, c5 x0.970 -> x1.018 (raw a5 x0.959 -> x1.005, c5 x0.946 -> x0.993).
+    Per object, a5 / c5: guitar 0.924 / 0.924 -> 1.010 / 1.021; laptop 1.023 / 1.022 -> 1.044 / 1.037; bench
+    0.986 / 0.962 -> 1.015 / 0.996.
+  - On the object, gain over frozen: a5 +4.71 -> +2.33 dB, c5 +3.85 -> +1.73; held-out a5 28.26 -> 24.79, c5 27.63
+    -> 24.52.
+  - NC after: a5 0.825 -> 0.800 (start 0.780; the bench alone rises, 0.599 -> 0.751 / 0.718); flips 0.3-2.5% per run.
+Notes: a pose error of 0.03-0.05 RMS undoes the small refinement of good ShapeNet starts, as it halves the appearance
+  gain. The geometry claim is unchanged and now covers ShapeNet: with the pipeline's own cameras Route A cleans the
+  pipeline's start and does not refine a good mesh.
+Next: pose refinement during training (question for Prof. Zhong) is what could turn the GT-camera refinement into a
+  pipeline result.
+
 ### 2026-12-11  tsdf_minviews (plan of 11 Dec, item 4: TSDF min_views 2 and 3 at 24 views, for the next round)
 Goal: does requiring 2 or 3 depth maps per surface voxel remove the 24-view rig's outliers (21%) without losing much
   surface, and what does it do to the MeshFlow start mesh? Step 3 keeps min_views 1 (plan: not mid-run).
@@ -125,13 +147,13 @@ Result: pipeline per object (VGGT cameras vs render cameras, RMS after Sim(3); p
     edges no flipped face touches (folds excluded): GT starts +0.047, TSDF starts +0.050.
 Notes: on real objects the TSDF-start cleaning is stronger than on Thingi (x0.59 / x0.40 vs x0.84 / x0.73), and c5's
   shrinking flips a fifth of those faces: only a5 stays under the 5% rule. From GT starts both refine a little after
-  ICP (x0.96, thin parts: guitar and lamp x0.91-0.93), where Thingi got worse (x1.04): with GT cameras; the
-  VGGT-camera runs are queued (43653903). E2bg leads on appearance (+7.9 dB on the object) at 44% flips; a5 beats c5
+  ICP (x0.96, thin parts: guitar and lamp x0.91-0.93), where Thingi got worse (x1.04): with GT cameras only (with
+  the pipeline's VGGT cameras x1.02: camera_check_shapenet entry). E2bg leads on appearance (+7.9 dB on the object) at 44% flips; a5 beats c5
   on the object (+3.2 vs +2.0), c5 beats a5 on the whole image (26.40 vs 25.96). VGGT's camera failures are the plain
   materials, not the shapes.
   Free vertices move edges onto real material boundaries as well (+0.05 on average, +0.08 to +0.11 on 3 of 5 objects,
   the patch shape's size), still only at 44% flipped faces.
-Next: the VGGT-camera GT-start runs (43653903) -> does the small refinement survive the pipeline's poses?
+Next: answered in the camera_check_shapenet entry: the small refinement does not survive the pipeline's poses.
 
 ### 2026-12-11  shapenet_heldout_fix (step 3: held-out photos in the training photos' draw order; runs re-scored)
 Goal: ShapeNet's on-object PSNR came out at 12-15 dB (Thingi 23-27). Cause: the held-out photos
