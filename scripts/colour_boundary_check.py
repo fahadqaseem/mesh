@@ -7,6 +7,13 @@ first projected onto the GT surface (exact closest point), so only motion along 
 for runs whose photos have no colour edges (the procedural texture of the same shape, same boundary curves) are the
 control: the patch effect is patch minus control.
 
+ShapeNet scenes (shapenet_*, step 3; 11 Dec plan item 1): the boundaries are those of the GT's own material colours
+(material_boundary): each GT surface sample takes the material colour of the triangle the 24 training cameras actually
+see at that spot (ray casting; coincident layers such as decals over a base resolve to the visible one; samples no view
+sees are left out), materials closer than 10 CIELAB units count as one colour, and every pair of neighbouring samples
+with different colours gives a boundary point (their midpoint). The control is the same object rendered with the
+procedural texture (token <scene>+proc), measured against the same material boundaries.
+
 Usage:
     python scripts/colour_boundary_check.py --runs outputs/routeA2/thingi_105924/*_* outputs/routeA2/thingi_105924_patch/*_*
 Writes <run>/colour_boundary.json (scripts/routeA2_report.py reads it) and prints one line per run.
@@ -19,6 +26,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import trimesh
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,6 +35,91 @@ from tsplus_mesh_eval import MOVED, NEAR_BOUNDARY, NEAR_CREASE, closest_on_gt, e
 from photo2mesh.eval.mesh_stats import flipped_faces  # noqa: E402
 from photo2mesh.eval.protocol import unit_cube_transform  # noqa: E402
 from photo2mesh.io import load_mesh  # noqa: E402
+
+
+def material_colour_mesh(scene: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """GT mesh of a ShapeNet scene with each face's material colour (sRGB in [0, 1]), in the GT frame: the parts of the
+    source file under gt_transform.json's normalisation, coloured as scripts/render_views.py --texture original draws
+    them (render_views.baked_copy)."""
+    from render_views import baked_copy
+    meta = json.loads((scene / "gt_transform.json").read_text())
+    m = np.eye(4)
+    m[:3, :3] = meta["scale"] * np.asarray(meta["rotation"])
+    m[:3, 3] = -meta["scale"] * np.asarray(meta["centre_after_rotation"])
+    V, F, C, off = [], [], [], 0
+    for geom in trimesh.load(meta["source_mesh"], force="scene").dump(concatenate=False):
+        if not isinstance(geom, trimesh.Trimesh) or not len(geom.faces):
+            continue
+        g = geom.copy()
+        g.apply_transform(m)
+        b = baked_copy(g)
+        V.append(np.asarray(b.vertices, np.float64))
+        F.append(np.asarray(b.faces, np.int64) + off)
+        C.append(np.asarray(b.visual.face_colors, np.float64)[:, :3] / 255.0)
+        off += len(b.vertices)
+    return np.vstack(V), np.vstack(F), np.vstack(C)
+
+
+def colour_labels(rgb: np.ndarray, min_de: float = 10.0) -> np.ndarray:
+    """Colour group per row: colours closer than min_de in CIELAB (single linkage) share a group."""
+    from shapenet_screen import srgb_to_lab
+    lab = srgb_to_lab(np.clip(rgb, 0, 1))
+    uniq, inv = np.unique(np.round(lab / 2) * 2, axis=0, return_inverse=True)     # 2-unit bins
+    parent = np.arange(len(uniq))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i in range(len(uniq)):
+        near = np.flatnonzero(np.linalg.norm(uniq[i + 1:] - uniq[i], axis=1) < min_de) + i + 1
+        for j in near:
+            parent[root(int(j))] = root(i)
+    roots = np.array([root(i) for i in range(len(uniq))])
+    _, lab_u = np.unique(roots, return_inverse=True)
+    return lab_u.ravel()[inv.ravel()]
+
+
+def material_boundary(scene: Path, n: int = 1_000_000, k: int = 8, min_de: float = 10.0, tol: float = 2e-3,
+                      seed: int = 0) -> tuple[np.ndarray, dict]:
+    """Points on the GT surface where the visible material colour changes (see the module docstring); tol: the first
+    hit of a camera ray counts as the sample itself within this distance (GT units, object in the unit sphere)."""
+    import open3d as o3d
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from gt_regions import project
+    V, F, C = material_colour_mesh(scene)
+    lab_f = colour_labels(C, min_de)
+    p, fi = trimesh.sample.sample_surface(trimesh.Trimesh(V, F, process=False), n, seed=seed)
+    sc = o3d.t.geometry.RaycastingScene()
+    sc.add_triangles(o3d.core.Tensor(V.astype(np.float32)), o3d.core.Tensor(F.astype(np.uint32)))
+    meta = json.loads((scene / "gt_transform.json").read_text())
+    size = int(meta["size"])
+    f = (size / 2) / np.tan(np.deg2rad(meta["yfov_deg"]) / 2)
+    votes = np.zeros((len(p), int(lab_f.max()) + 1), np.int32)
+    for c2w in np.load(scene / "gt_cam_poses.npy"):
+        c = c2w[:3, 3]
+        _, _, ins = project(p, c, c2w[:3, :3].T, f, size)
+        idx = np.flatnonzero(ins)
+        d = p[idx] - c
+        dist = np.linalg.norm(d, axis=1)
+        ans = sc.cast_rays(o3d.core.Tensor(np.concatenate([np.broadcast_to(c, d.shape), d / dist[:, None]], 1)
+                                           .astype(np.float32)))
+        t, prim = ans["t_hit"].numpy(), ans["primitive_ids"].numpy().astype(np.int64)
+        vis = np.isfinite(t) & (np.abs(t - dist) < tol)
+        np.add.at(votes, (idx[vis], lab_f[prim[vis]]), 1)
+    seen = votes.sum(1) > 0
+    q, lab_p = p[seen], votes[seen].argmax(1)
+    _, nb = cKDTree(q).query(q, k=k + 1)
+    i = np.repeat(np.arange(len(q)), k)
+    j = nb[:, 1:].ravel()
+    keep = (i < j) & (lab_p[i] != lab_p[j])
+    bp = 0.5 * (q[i[keep]] + q[j[keep]])
+    own = lab_f[fi][seen]
+    info = {"colour_groups": int(lab_f.max()) + 1, "seen_share": float(seen.mean()),
+            "visible_differs_from_own_share": float((own != lab_p).mean()), "boundary_points": int(len(bp)),
+            "visible_group_shares": [float(x) for x in np.bincount(lab_p, minlength=votes.shape[1]) / len(lab_p)]}
+    return bp, info
 
 
 def edges_of_flipped(f: np.ndarray, e: np.ndarray, flip: np.ndarray) -> np.ndarray:
@@ -92,12 +185,17 @@ def main() -> None:
         scene = ev["scene"]
         if scene not in cache:
             gt = load_mesh(Path(scene) / "gt_normalized.ply")
-            cache[scene] = (gt, unit_cube_transform(gt)[1], cKDTree(patch_boundary(gt, n_cells=args.patch_cells)))
-        gt, scale, tree = cache[scene]
+            if Path(scene).name.startswith("shapenet_"):                 # the GT's own material colours
+                bp, binfo = material_boundary(Path(scene))
+                print(f"[colour_boundary_check] {scene}: material boundaries {binfo}", flush=True)
+            else:
+                bp, binfo = patch_boundary(gt, n_cells=args.patch_cells), {"boundary": "patch cells"}
+            cache[scene] = (gt, unit_cube_transform(gt)[1], cKDTree(bp), binfo)
+        gt, scale, tree, binfo = cache[scene]
         a, b = np.load(init), np.load(r / "tsplus_mesh.npz")
         f = a["faces"].astype(np.int64)
         assert np.array_equal(f, b["faces"].astype(np.int64)), f"{r}: faces changed"
-        res = {"texture": ev.get("texture"), "init": str(init),
+        res = {"texture": ev.get("texture"), "init": str(init), "boundary_info": binfo,
                **in_surface(gt, tree, a["vertices"].astype(np.float64), b["vertices"].astype(np.float64), f, scale)}
         (r / "colour_boundary.json").write_text(json.dumps(res, indent=2))
         c, u = res["closer_share"], res["edge_length_on_boundary_after_unflipped"]

@@ -71,6 +71,8 @@ FAMILY_COLOUR = {"E1": "#257de0", "E2": "#f47230", "E2bg": "#00b894", "E2bgslow"
 
 def token_dir(root: Path, tok: str) -> tuple[str, Path, bool]:
     """(shape, folder, patch texture?) of a shape token such as 105924 or 105924p."""
+    if tok.endswith("+proc"):                        # step 3 control: the ShapeNet object with the procedural texture
+        return tok[:-5], root / f"{tok[:-5]}_proc", False
     if "_" in tok:                                   # a scene name, e.g. shapenet_<synset>_<id> (step 3)
         return tok, root / tok, False
     s = f"thingi_{tok.rstrip('p')}"
@@ -130,7 +132,8 @@ def load(root: Path, tokens: list[str], variants: list[str]) -> dict:
         s, d, patch = token_dir(root, tok)
         if not d.exists():
             continue
-        masks = Path("data/scenes_heldout") / s / ("images_patch_masks" if patch else "images_tex_masks")
+        masks = Path("data/scenes_heldout") / s / ("images_patch_masks" if patch else
+                                                   "images_proc_masks" if tok.endswith("+proc") else "images_tex_masks")
         g, gt_area = None, None                                       # GT mesh, read once per shape
         for inp in STARTS:
             for v in variants:

@@ -1,0 +1,29 @@
+#!/bin/bash
+#SBATCH --job-name=p2m-shapenet-proc
+#SBATCH --partition=mdtp
+# mdt25 (the VS Code node) is in mdtp: no jobs there (CLAUDE.md, Grid rules)
+#SBATCH --exclude=mdt25
+#SBATCH --qos=primary
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
+#SBATCH --time=01:00:00
+#SBATCH --output=logs/%x-%j.out
+# 11 Dec plan, item 1: the control of the ShapeNet colour-boundary test. Every step 3 object (LIST, scene name and
+# source file per line, written by slurm/shapenet_prep.sbatch) rendered again with the procedural texture (smooth
+# colour waves, no colour edges) on the same rigs: data/scenes_r24/<s>/images_proc (24 views) and
+# data/scenes_heldout/<s>/images_proc (8 held-out views), with alpha masks; the scene's gt files are left alone
+# (--poses-name gt_cam_poses_proc.npy). Route A tokens <s>+proc then train on them (slurm/routeA2.sbatch).
+cd ~/mesh
+mkdir -p logs
+LIST=${LIST:-configs/shapenet_shapes.txt}
+export PYOPENGL_PLATFORM=osmesa
+PY=.envs/render/bin/python
+echo "[job] $SLURM_JOB_NAME $SLURM_JOB_ID on $(hostname) at $(date -Is); git $(git rev-parse --short HEAD)"
+while IFS=$'\t' read -r s src; do
+  [ -n "$s" ] && [[ $s != \#* ]] || continue
+  common="--mesh $src --up y --texture procedural --two-sided --preset grid --masks --poses-name gt_cam_poses_proc.npy"
+  $PY scripts/render_views.py $common --out data/scenes_r24/$s/images_proc --n 8 --elevations 20,50,-10 &&
+  $PY scripts/render_views.py $common --out data/scenes_heldout/$s/images_proc --n 4 --elevations 35,5 --azimuth-offset 10 \
+    || { echo "[render] $s FAILED"; exit 1; }
+done < $LIST
+echo "[job] done $(date -Is)"

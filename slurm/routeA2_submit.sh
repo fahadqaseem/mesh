@@ -4,6 +4,8 @@
 #   optional: GPU_PARTITIONS (galhp,gmsap), TOKENS ("105924 697228 77949 105924p"), VARIANTS (all 12), PAR (runs at once, 8), AFTER (job the prep waits for)
 #   QUEUE (a new folder): the runs go through a queue instead of a one-GPU-per-run array, WORKERS (4) at once on each
 #   GPU, QUEUE_JOBS (3) jobs (slurm/routeA2_queue.sbatch; step 2's last 50 runs ran this way). DRY=1 prints the jobs.
+#   NO_REPORT=1 submits no report job; otherwise REPORT_ARGS must name the report (--name, --date): routeA2_report.py's
+#   defaults are step 2's file names (11 Dec).
 set -euo pipefail
 cd ~/mesh
 : "${RIG:?set RIG to the rig chosen in step 1}"
@@ -28,6 +30,10 @@ else
         --export=ALL,MODE=run slurm/routeA2.sbatch)
   how="${PAR:-8} at a time"
 fi
+if [ -n "${NO_REPORT:-}" ]; then          # e.g. extra runs whose report is made later by hand
+  echo "[routeA2] rig $RIG: prep $P (${#TOK[@]} tasks), runs $R ($N runs, $how), no report"; exit 0
+fi
+[ -n "${REPORT_ARGS:-}" ] || { echo "set REPORT_ARGS (--name, --date): the defaults would overwrite step 2's report" >&2; exit 1; }
 Q=$(sb report --parsable --dependency=afterany:$R --job-name=p2m-routeA2-report --partition=mdtp --exclude=mdt25 --qos=primary \
       --cpus-per-task=4 --mem=32G --time=01:00:00 --output=logs/%x-%j.out --export=ALL,MODE=report \
       --wrap "bash slurm/routeA2.sbatch")

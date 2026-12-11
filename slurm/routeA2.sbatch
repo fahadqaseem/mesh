@@ -31,6 +31,8 @@
 # Submit: slurm/routeA2_submit.sh (prep -> run array -> report, with dependencies).
 # CAMS=vggt (11 Dec plan, item 2; give it its own OUTROOT): training cameras = the pipeline's VGGT cameras mapped into
 # the GT frame by its align/sim3.json (camera variant B, scripts/tsplus_prep.py --cameras vggt); held-out views keep GT.
+# NORMALS_FROM=<another OUTROOT> copies that root's Metric3D normal maps of the same shape (same training images) instead
+# of running Metric3D: the prep then needs no GPU.
 source slurm/common.sh
 ROOT=$PWD
 RIG=${RIG:?set RIG to the rig chosen in step 1 (v8, v12, v24 or v30)}
@@ -55,6 +57,11 @@ esac
 
 shape_vars() {   # $1 = token -> s, SC, HELD, IMG, TEX, RUNP (pipeline run), D (Route A folder)
   local i=$1
+  if [[ $i == *+proc ]]; then          # step 3 control: the same ShapeNet object, procedural texture (images_proc)
+    s=${i%+proc}; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s; IMG=images_proc; TEX=procedural; RUNP=${s}_proc_$RIG
+    D=$OUTROOT/${s}_proc
+    return
+  fi
   if [[ $i == *_* ]]; then             # a scene name (step 3: shapenet_<synset>_<id>, own materials)
     s=$i; SC=$SCROOT/$s; HELD=data/scenes_heldout/$s; IMG=images_tex; TEX=original; RUNP=${s}_$RIG; D=$OUTROOT/$s
     return
@@ -94,7 +101,10 @@ r = score_new('$s', '${RUNP#$s}'); print('[score] $RUNP CD %.3f out@0.02 %.1f' %
     python scripts/tsplus_prep.py --scene $SC --mesh outputs/${s}_gtk4fps/mesh/meshflow_s0.ply \
         --colors outputs/$RUNP/align/points_aligned.ply --out-scene $D/scene --out-init $D/init_gtref.npz \
         --train-ids $IDS --test-scene $HELD --images $IMG $CAMFL &&
-    tsp python scripts/tsplus_normals.py --scene $D/scene
+    if [ -n "${NORMALS_FROM:-}" ] && [ -d $NORMALS_FROM/$(basename $D)/scene/normals ]; then   # same train images
+      mkdir -p $D/scene/normals && cp -n $NORMALS_FROM/$(basename $D)/scene/normals/*.png $D/scene/normals/ &&
+      echo "[tsplus_normals] copied $(ls $D/scene/normals | wc -l) normal maps from $NORMALS_FROM/$(basename $D)/scene/normals"
+    else tsp python scripts/tsplus_normals.py --scene $D/scene; fi
   } > $D/prep.log 2>&1 || { echo "$D prep FAILED"; tail -20 $D/prep.log; exit 1; }
   grep -E "^\[(score|mesh_eval|tsplus_prep|tsplus_normals)\]" $D/prep.log || true
   ;;
@@ -151,6 +161,10 @@ report)
     if [ "${t: -1}" = p ] && [[ $t != *_* ]]; then
       python scripts/colour_boundary_check.py --runs $OUTROOT/thingi_${t%p}_patch/*_* $OUTROOT/thingi_${t%p}/*_* \
         || echo "[report] colour_boundary_check failed; the patch table will lack the in-surface numbers"
+    fi
+    if [[ $t == shapenet_* ]] && [[ $t != *+proc ]]; then   # step 3: the GT's material colours; control <t>_proc
+      python scripts/colour_boundary_check.py --runs $OUTROOT/$t/*_* $(ls -d $OUTROOT/${t}_proc/*_* 2>/dev/null) \
+        || echo "[report] colour_boundary_check failed for $t"
     fi
   done
   python scripts/routeA2_report.py --root $OUTROOT --rig $RIG --tokens "${TOKENS[*]}" --variants "${VARIANTS[*]}" \
