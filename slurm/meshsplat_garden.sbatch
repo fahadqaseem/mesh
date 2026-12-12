@@ -32,6 +32,11 @@ ROOT=$PWD; REPO=$ROOT/third_party/mesh-splatting; ENV=$ROOT/.envs/meshsplat
 export PATH=$ENV/bin:$PATH
 export LD_LIBRARY_PATH=$ENV/lib:${LD_LIBRARY_PATH:-}
 export TORCH_HOME=$ROOT/ckpt/torch_home HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+# Without TI_MANYLINUX2014_OK, taichi 1.7.1 (our stand-in for gstaichi) checks the pip version on import
+# (taichi/_lib/utils.py:203-245, 'import pip'); setuptools' distutils hack then stops redirecting distutils
+# (_distutils_hack spec_for_pip, Python < 3.12), and train.py's later 'import setuptools' (torchvision -> torch._dynamo
+# -> triton) fails on an assertion (job 43683042). The variable skips the check and its glibc warning.
+export TI_MANYLINUX2014_OK=1
 export PYTHONPATH=$ROOT/.envs/meshsplat-build/submodules/effrdel/src${PYTHONPATH:+:$PYTHONPATH}  # effrdel's top-level modules
 SCENE=$ROOT/data/mipnerf360_ms/garden
 OUT=$ROOT/outputs/meshsplat_garden/ms_$SLURM_JOB_ID
