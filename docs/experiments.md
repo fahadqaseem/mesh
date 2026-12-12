@@ -15,7 +15,8 @@ MeshFlow retraining wait.
        and colour isolines), on the garden and test-model Mesh Splatting meshes.
 3. [ ] **Design doc** `docs/anisotropic_stage2.md` (anisotropic restricted Voronoi diagram in place of effrdel).
 4. [ ] **Our pipeline (MeshFlow default pick) and TS+ on the test model**, an OBJ at every step, one step-by-step figure.
-5. [ ] **Garden meshes for sharing:** binary PLY copies and a cropped centre version.
+5. [x] **Garden meshes for sharing:** binary PLY copies and a cropped centre version (garden_share entry,
+       `outputs/meshlab/share/`).
 
 Plan after the meeting of 11 Dec (Fahad; decisions in `docs/decisions.md`, 2026-12-11), in order, commit and push
 after each. MeshFlow retraining is not started yet (Fahad).
@@ -112,6 +113,20 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-12  garden_share (plan of 12 Dec: the garden meshes for sharing)
+Goal: binary PLY copies of the two garden meshes and a cropped centre version, small enough to send.
+Input: Mesh Splatting run 43683069 and TS+ run 43616771 (state dicts at iteration 30,000, cameras.json).
+Config: `slurm/garden_share.sbatch`, job 43683779 (CPU, under 1 min): `scripts/garden_share.py`: binary PLY (float32
+  positions, uchar colour = SH DC term, int32 faces; only used vertices); the centre = every face whose three vertices
+  lie within 1.6 units of the cameras' look-at point (least-squares intersection of the 185 optical axes; cameras 4.16
+  units away, ring radius 3.65), the same centre and radius for both (same COLMAP frame), as PLY and OBJ.
+Result (`outputs/meshlab/share/`, README.txt there): Mesh Splatting full 3,028,643 V / 6,286,559 F, 121 MiB PLY
+  (297 MiB as OBJ); centre 301,670 V / 942,025 F, 16.0 MiB PLY, 34 MiB OBJ. TS+ full 2,194,592 V / 968,728 F, 43 MiB
+  PLY; centre 192,334 V / 85,732 F, 3.8 MiB PLY, 11 MiB OBJ.
+Notes / what I saw: the crop sphere holds the round table (its top just inside the sphere), the vase, the plant and
+  the ground under the table (top and side density views, *_centre.png).
+Next: nothing; on request a larger or smaller radius (RADIUS=... sbatch slurm/garden_share.sbatch).
 
 ### 2026-12-12  test_model_scene (plan of 12 Dec, step 0: the single test model)
 Goal: the test scene every experiment of the plan uses: the Objaverse Fire Hydrant normalised, rendered with its own
