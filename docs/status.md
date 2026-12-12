@@ -1,32 +1,34 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 10:50 (second part of the plan of
-11 Dec done: A, B, C; no jobs running).
-Next meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
-(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004062-75c6: section 7 = item B, section 8 = item C, both
-added by hand), built from `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 20:00 (meeting decisions of 11 Dec
+recorded; task 1 of the new plan started: Mesh Splatting env build job 43681204 queued).
+Last meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
+(slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004062-75c6), built from
+`docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
 
-## Now (11 Dec, 10:50): plan of 11 Dec, second part (Fahad, 08:15; `docs/decisions.md`): all done
+## Decisions of the meeting of 11 Dec (Prof. Zhong; rows in `docs/decisions.md`)
+- **New main direction (a quick paper): make Mesh Splatting anisotropic, inside the method** (Held et al., CVPR 2026,
+  arXiv 2512.06818, meshsplatting.github.io). The MeshFlow pipeline continues in parallel.
+- **Datasets:** Objaverse first, Smithsonian scans and RWTT for detail. ShapeNet and Thingi10K are dropped. No procedural
+  random colours: untextured models are rendered plain grey.
+- **TS+ keeps fixed, known cameras** (its default). My reading: no pose refinement during training.
+- **One test model across all experiments.**
+- **Every mesh is exported as OBJ for MeshLab, under `outputs/meshlab/`.**
+- **Correction:** the Route A start meshes used an FPS pick of 4,096 points as MeshFlow's input (about 3,900 vertices),
+  against the decisions of 13 and 16 Nov. MeshFlow's default random pick is the standard from now on.
 
-A. **a5 is the main Route A variant:** recorded; c5 stays as a comparison.
-B. **Updating the connectivity (Prof. Zhong, 7 Dec): done, it does not work** (`docs/results/2026-12-11_connectivity_repair.md`;
-   connectivity_repair and connectivity_flips_training entries; page section 7). Means of the control runs:
-   - Repair of e5nf's final mesh, V fixed: edge flips leave folds on 17.7% of faces (e5nf 44.0%), area x5.5, held-out
-     PSNR -2.6 dB; ball pivoting the same vertices: folds on 1.6%, but holes (area x0.46, NC 0.80, PSNR 19.5).
-   - Edge flips during training, every 500 and (my extra) every 100 iterations: folds on 17% of faces, area x8.1-8.7,
-     colour effect +0.06 (e5nf +0.09). The folds appear within 100 iterations of vertex motion and come back after
-     every pass. With in-surface smoothing: folds 11%, area x1.41, but the effect is gone (+0.01), Chamfer x1.39.
-   - The colour alignment sits in e5nf's vertex positions (every face list keeps +0.08 to +0.10), which are bunched,
-     not a usable vertex set. Nothing goes to ShapeNet. The plan made the in-training flips conditional on the repair
-     working; I ran them anyway as a cheap check (12 runs, 17 minutes).
-C. **min_views 2 as the TSDF default: done** (`configs/default.yaml`, `fusion.py`; `docs/results/2026-12-11_minviews2_rerun.md`;
-   minviews2_rerun entry; page section 8).
-   - Points, 12 set B shapes: Chamfer 5.39 -> 4.54, outliers 21.3% -> 8.3%, uncovered 15.5% -> 18.4%, MeshFlow start
-     6.03 -> 4.85 (item 4 reproduced; bit-identical on the 10 shapes that ran on an H200 both times).
-   - Route A, TSDF starts, 3 procedural shapes: start 6.04 -> 4.13 (77949 8.19 -> 3.01), as good as c5 from the old
-     start (4.14). a5 still improves it (x0.89, was x0.84; F1 up on every shape; 0.5% flipped); c5's extra cleaning
-     is gone (x0.92, was x0.73). a5 now leads c5 on Chamfer (3.71 vs 3.82) and on the object (27.23 vs 26.99 dB);
-     c5 keeps the higher whole-image PSNR (29.19 vs 28.02, background pixels).
+## Now: plan after the meeting (Fahad, 11 Dec), in order, commit and push after each
+1. **Mesh Splatting on its own data** (started): official code `meshsplatting/mesh-splatting` at 2a810a6 (linked from
+   the project page) in its own env `.envs/meshsplat` (build job 43681204); the garden scene against our TS+ run of
+   6 Dec; PSNR against the paper (garden 24.70, Table 7; Mip-NeRF 360 mean 24.78), time, memory, vertex and face counts,
+   edge-length and aspect-ratio statistics, mesh as OBJ; `docs/meshsplatting_notes.md` (stage 1 triangles, stage 2
+   restricted Delaunay, loss terms per stage, ground-truth meshes in its data).
+2. The Dec 6 TS+ garden mesh as OBJ, with vertex and face counts and edge statistics.
+3. MeshFlow on 2 or 3 of its own example models with its default input; our start meshes rebuilt with the default random
+   input (vertex counts, Chamfer).
+4. 5 Objaverse candidates for the single test model (thumbnails, licences, sizes) for Fahad to pick; can Smithsonian
+   scans and RWTT be downloaded? Not all of Objaverse yet.
+MeshFlow retraining is not started yet (Fahad).
 
 ## What works
 
@@ -45,27 +47,23 @@ C. **min_views 2 as the TSDF default: done** (`configs/default.yaml`, `fusion.py
 
 ## Blocked
 
-- **Nothing.**
+- **Nothing.** The GPU partitions are full tonight (all 20 L40S and 16 H200 in use, 8 jobs waiting), so GPU jobs queue.
 
 ## Next 3 steps
 
-1. After the meeting: bring Prof. Zhong's answers into `docs/decisions.md` (MeshFlow training, colour alignment as
-   remeshing, pose refinement, plain materials).
-2. ShapeNet's TSDF starts (guitar, laptop, bench) with min_views 2, E1bg / a5 / c5: do the fused parts and floaters
-   go before MeshFlow there too, and does c5's 19% flip problem go with them? (9 runs plus the 3 pipeline runs.)
-3. Pose refinement during training (TS+ camera optimisation): the appearance gain and the small refinement of good
-   starts both need exact cameras.
+1. Task 1: build the env, run garden with the paper's settings (Metric3D normals and Depth Anything v2 depth, as the
+   paper says it uses both), measure, export, write the notes.
+2. Tasks 2 and 3: TS+ garden mesh as OBJ with statistics; MeshFlow's own examples; start meshes with the default random
+   pick.
+3. Task 4: Objaverse candidates; Smithsonian and RWTT download check.
 
 Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited in the log (179 MB in all).
 
 ## Open questions
 
-- **For Prof. Zhong, at the meeting:** MeshFlow retraining (`docs/meshflow_training_plan.md` section 7); colour
-  alignment as a remeshing step (resample the surface with the colour boundaries the vertices found as constraints)
-  rather than vertex motion: every sliding variant degrades the mesh, and item B shows connectivity updates with the
-  vertices fixed do not rescue it; pose refinement during training (the appearance gain and the small refinement of
-  good starts need exact cameras); what the points stage should do for objects with plain materials (VGGT's cameras
-  fail on the plain skateboard and lamp and work once a texture is painted on).
+- **For Prof. Zhong:** colour alignment as a remeshing step (resample the surface with the colour boundaries the vertices
+  found as constraints) rather than vertex motion: not among the meeting notes I was given; still open. MeshFlow
+  retraining: deferred (Fahad: not started yet).
 - **For Fahad:**
   - Step 2's rule ranks the valid variants by whole-image held-out PSNR, which favours c5 through the background
     (min_views 2 starts: c5 29.19 vs a5 28.02, while a5 leads on the object, 27.23 vs 26.99, and on Chamfer). Rank by
@@ -73,8 +71,7 @@ Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited i
   - The same rule for methods that change the faces: ball pivoting passes its letter (folds on 1.6% of faces,
     Chamfer x1.04) with holes over half the area. Add a clause (e.g. area / start >= 0.9 and no new boundary edges)
     before such methods are compared again? Until then I do not count it as a pass.
-  - e5 on ShapeNet anyway, for the colour effect on real materials? (Still not run: neither (e) nor item B meets the
-    condition.)
+  - (Closed by the dataset decision: e5 on ShapeNet.)
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
@@ -136,6 +133,26 @@ Dense output is the default since 15 Nov (1M points). "Recall all" = share of th
   lab GPU access comes in January. Grid setup: `docs/grid_triangle_splatting.md`.
 
 ## Earlier blocks (newest first; history, not the current state)
+- **Plan of 11 Dec, second part (Fahad, 08:15), all done by 10:50** (summary of the snapshot of that time):
+  A. **a5 is the main Route A variant:** recorded; c5 stays as a comparison.
+  B. **Updating the connectivity (Prof. Zhong, 7 Dec): done, it does not work** (`docs/results/2026-12-11_connectivity_repair.md`;
+     connectivity_repair and connectivity_flips_training entries; page section 7). Means of the control runs:
+     - Repair of e5nf's final mesh, V fixed: edge flips leave folds on 17.7% of faces (e5nf 44.0%), area x5.5, held-out
+       PSNR -2.6 dB; ball pivoting the same vertices: folds on 1.6%, but holes (area x0.46, NC 0.80, PSNR 19.5).
+     - Edge flips during training, every 500 and (my extra) every 100 iterations: folds on 17% of faces, area x8.1-8.7,
+       colour effect +0.06 (e5nf +0.09). The folds appear within 100 iterations of vertex motion and come back after
+       every pass. With in-surface smoothing: folds 11%, area x1.41, but the effect is gone (+0.01), Chamfer x1.39.
+     - The colour alignment sits in e5nf's vertex positions (every face list keeps +0.08 to +0.10), which are bunched,
+       not a usable vertex set. Nothing goes to ShapeNet. The plan made the in-training flips conditional on the repair
+       working; I ran them anyway as a cheap check (12 runs, 17 minutes).
+  C. **min_views 2 as the TSDF default: done** (`configs/default.yaml`, `fusion.py`; `docs/results/2026-12-11_minviews2_rerun.md`;
+     minviews2_rerun entry; page section 8).
+     - Points, 12 set B shapes: Chamfer 5.39 -> 4.54, outliers 21.3% -> 8.3%, uncovered 15.5% -> 18.4%, MeshFlow start
+       6.03 -> 4.85 (item 4 reproduced; bit-identical on the 10 shapes that ran on an H200 both times).
+     - Route A, TSDF starts, 3 procedural shapes: start 6.04 -> 4.13 (77949 8.19 -> 3.01), as good as c5 from the old
+       start (4.14). a5 still improves it (x0.89, was x0.84; F1 up on every shape; 0.5% flipped); c5's extra cleaning
+       is gone (x0.92, was x0.73). a5 now leads c5 on Chamfer (3.71 vs 3.82) and on the object (27.23 vs 26.99 dB);
+       c5 keeps the higher whole-image PSNR (29.19 vs 28.02, background pixels).
 - **Prof. Zhong's questions of 20 Nov, `docs/results/2026-12-01_zhong_answers.md`:**
   1. Renders of MeshFlow on clean GT points vs GT vs TSDF input (12 set B shapes). Chamfer is on 5k surface samples
      (`protocol.py:64`), not vertices; 2.93 = 2.37 sampling floor + 0.56; exact surface distance 0.65% each way; on
