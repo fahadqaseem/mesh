@@ -8,14 +8,14 @@ after each. MeshFlow retraining is not started yet (Fahad).
 1. [ ] **Mesh Splatting on its own data** (official code `meshsplatting/mesh-splatting` at 2a810a6, env
        `.envs/meshsplat`): env ready (meshsplat_setup entry); notes from the code in `docs/meshsplatting_notes.md`
        ((a) stage 1 triangles, (b) restricted Delaunay, (c) losses per stage, ground truth). Garden run
-       `slurm/meshsplat_garden.sbatch` job 43683042 queued (43682836 stopped at a smoke test that could not pass;
-       fixed): PSNR vs the paper, time, memory,
+       `slurm/meshsplat_garden.sbatch` job 43683069 training (H200; 43682836 stopped at a smoke test that could not
+       pass, 43683042 at train.py's imports: taichi 1.7.1's pip check; both fixed): PSNR vs the paper, time, memory,
        counts, edge and aspect-ratio statistics, OBJ.
 2. [x] **TS+ garden mesh as OBJ** with counts and edge statistics: done (tsplus_garden_mesh entry,
        `docs/results/2026-12-11_tsplus_garden_mesh.md`, `outputs/meshlab/garden_tsplus_43616771.obj`).
-3. [ ] **MeshFlow check:** its own examples (3 gallery clouds of the facebook/meshflow Space) with its default input,
-       and our start meshes rebuilt with the default random pick (no FPS): `slurm/meshflow_check.sbatch` job 43683043
-       queued (43681864 ran MeshFlow on the 3 examples, then stopped on a broken pipe in the export loop; fixed).
+3. [x] **MeshFlow check:** done (meshflow_check entry, `docs/results/2026-12-11_meshflow_default_pick.md`): its own
+       examples 118-439 vertices; the default random pick gives 0.12-0.14x the vertices of the FPS starts (about 500
+       instead of about 3,900) at about the same Chamfer (median ratio 0.89-1.04).
 4. [x] **5 Objaverse candidates** for the single test model, Smithsonian and RWTT download check: done
        (objaverse_candidates entry, `docs/results/2026-12-11_objaverse_candidates.md`, page
        https://claude.ai/artifact/3R4BsqioiJTC89Pob5R8Ek). Waiting for Fahad's pick.
@@ -98,6 +98,28 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  meshflow_check (plan after the meeting of 11 Dec, task 3: MeshFlow with its default input)
+Goal: MeshFlow on 2-3 of its own examples with its default input, exported; then our start meshes rebuilt with
+  MeshFlow's default random pick (no FPS), vertex counts and Chamfer against the FPS starts (correction of 11 Dec).
+Input: 3 gallery clouds of the facebook/meshflow Space at 6598f8d (chair 3420114342, goblet 0915630304, deer
+  4533664683; 4,096 points each; the repo ships none). Part B: the dense cloud each FPS start was picked from
+  (`outputs/<source>/align/points_aligned.ply`: GT samples, 12-view points, 24-view and 24-view min_views 2 TSDF points).
+Config: `slurm/meshflow_check.sbatch`, job 43683043 (one H200, 18.6 min, 13.0 GB host). A: `inference_dit.py` with its
+  defaults (seed 42, bf16, 28 steps, guidance 2.5). B: `scripts/mesh_eval.py --seed 0 --dtype fp32` on the whole cloud
+  (MeshFlow picks 4,096 with torch.randperm), as for the FPS starts, so only the pick differs. The first try (43681864)
+  stopped on a broken pipe after part A (fixed). Report: `scripts/default_pick_report.py` ->
+  `docs/results/2026-12-11_meshflow_default_pick.md`.
+Result: own examples: 118-439 vertices, 205-975 faces, none watertight. Start meshes, FPS -> default (mean vertices;
+  median per-start Chamfer ratio default / FPS; default lower): Route A Thingi (14) 3,863 -> 495, 1.01, 5 of 14; set B
+  v24m2 (12) 3,928 -> 561, 1.04, 2 of 12; ShapeNet (15) 2,958 -> 439, 0.89, 10 of 15. Mean F1@0.01 0.523 -> 0.509,
+  0.581 -> 0.527, 0.551 -> 0.564. 38 starts scored (3 v24m2 starts are in two groups); the 2 threebox starts are not
+  scored: their GT scene folder is gone (their default meshes: 78 and 698 vertices).
+Notes / what I saw: with FPS input MeshFlow kept about one vertex per input point (3,900 of 4,096); with its default
+  pick it makes artist-style meshes like its own examples, 0.12-0.14x the vertices (median per start) at about the
+  same Chamfer. OBJ: `outputs/meshlab/meshflow_examples/` and `outputs/meshlab/start_meshes/` (FPS and default).
+Next: the MeshFlow pipeline with the default pick on the single test model, once it is picked; Route A starts from
+  now on have about 500 vertices instead of about 3,900.
 
 ### 2026-12-11  objaverse_candidates (plan after the meeting of 11 Dec, task 4: candidates for the single test model)
 Goal: 5 Objaverse candidates for the one test model of all experiments (medium complexity, real textures, no texture

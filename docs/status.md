@@ -1,7 +1,7 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 21:36 (plan after the meeting:
-tasks 2 and 4 done; task 1's env ready and notes from the code written, its garden run queued; task 3 queued).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 22:00 (plan after the meeting:
+tasks 2, 3 and 4 done; task 1's notes written, its garden run training).
 Last meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
 (slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004062-75c6), built from
 `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
@@ -28,16 +28,19 @@ Test model candidates (private page, task 4): https://claude.ai/artifact/3R4Bsqi
    Delaunay triangles whose dual Voronoi edge hits stage 1's soup (C++ BVH + Taichi Möller-Trumbore), once at
    iteration 11,000; 3D only (Qhull and the circumcentres are N-D, the rest is not, and in 6D the dual of a triangle is
    not a segment); (c) losses per stage (photometric; opacity < 5k; 2DGS and Metric3D normals > 5k; mono depth; vertex
-   depth > 12k); no ground-truth meshes in its data. **Garden run: job 43683042, queued**; it starts with a
-   restricted-Delaunay smoke test on the GPU. The first try (43682836) stopped there: that test could not pass (a lone
-   icosphere has only convex-hull faces, which effrdel drops); the new one passes with effrdel's own steps on the CPU.
+   depth > 12k); no ground-truth meshes in its data. **Garden run: job 43683069, training** (H200, since 21:53).
+   Two tries stopped early, both fixed: 43682836 at the restricted-Delaunay smoke test, which could not pass (a lone
+   icosphere has only convex-hull faces, which effrdel drops; the new test passes on CUDA, 5,224 faces with all 5,120
+   input faces, as effrdel's own steps on the CPU); 43683042 at train.py's imports (taichi 1.7.1 imports pip unless
+   TI_MANYLINUX2014_OK is set, which turns off setuptools' distutils redirect; now set).
 2. **Done:** the Dec 6 TS+ garden mesh as OBJ (`outputs/meshlab/garden_tsplus_43616771.obj`, 130 MiB): 2.19 M vertices,
    0.97 M faces, a near-soup (91% boundary edges, 529k components); edge median 1.5% of the scene radius (16.6 px in
    the nearest camera); aspect ratio median 1.36, 26% >= 2 (`docs/results/2026-12-11_tsplus_garden_mesh.md`).
-3. **MeshFlow check: job 43683043, queued** (43681864 ran MeshFlow on the examples, then stopped on a broken pipe;
-   fixed). Its own examples (the repo has none: 3 gallery clouds of the
-   facebook/meshflow Space at 6598f8d, chair, goblet, deer) with its default input, then our start meshes rebuilt with
-   the default random pick, against the FPS ones (vertex counts, Chamfer).
+3. **Done:** MeshFlow check (`docs/results/2026-12-11_meshflow_default_pick.md`, OBJ in `outputs/meshlab/`). Its own
+   examples (3 gallery clouds of the facebook/meshflow Space; the repo has none): 118-439 vertices, none watertight.
+   Start meshes rebuilt with the default random pick: 0.12-0.14x the vertices of the FPS ones (mean 495 vs 3,863 on
+   the Route A Thingi starts, 561 vs 3,928 on set B, 439 vs 2,958 on ShapeNet) at about the same Chamfer (median
+   per-start ratio default / FPS 1.01, 1.04, 0.89). With FPS, MeshFlow kept about one vertex per input point.
 4. **Done:** 5 Objaverse candidates on the page above, Fire Hydrant recommended (Owl, Birkenstock sandal, Fire
    extinguisher, Gargoyle statue; all CC BY 4.0 photogrammetry, 29k-160k faces). Smithsonian (CC0; web GLBs
    Draco-compressed; the one scan tested has no colour map) and RWTT (568 models, 41 GB in 7 zips, single models by range
@@ -71,16 +74,16 @@ MeshFlow retraining is not started yet (Fahad).
 
 ## Blocked
 
-- **Nothing blocked.** The GPU partitions (galhp, gmsap) are full tonight, so tasks 1 and 3 wait in the queue (jobs
-  43683042 and 43683043).
+- **Nothing blocked.** Task 1's garden run is training (job 43683069).
 
 ## Next 3 steps
 
 1. Task 1: the garden run's results (PSNR against the paper's 24.70, time, GPU and host memory, counts, edge and
    aspect-ratio statistics, OBJ) into `docs/meshsplatting_notes.md`, side by side with TS+.
-2. Task 3: MeshFlow's own examples exported as OBJ; default-pick start meshes vs the FPS ones (V, Chamfer, F1, NC).
-3. After Fahad's pick: render the test model on the 24-view rig with its own texture, then TS+, Mesh Splatting and the
-   MeshFlow pipeline on it.
+2. After Fahad's pick: render the test model on the 24-view rig with its own texture, then TS+, Mesh Splatting and the
+   MeshFlow pipeline (default pick) on it.
+3. Mesh Splatting: where anisotropy can enter the method (stage 1 triangle shape, the restricted Delaunay step,
+   the losses), from the notes and the garden mesh's statistics.
 
 Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited in the log (179 MB in all).
 
