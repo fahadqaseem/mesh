@@ -5,12 +5,9 @@ One entry per run. Newest on top. Claude: append here after every run, and keep 
 ## Next up
 Plan after the meeting of 11 Dec (Fahad; decisions in `docs/decisions.md`, 2026-12-11), in order, commit and push
 after each. MeshFlow retraining is not started yet (Fahad).
-1. [ ] **Mesh Splatting on its own data** (official code `meshsplatting/mesh-splatting` at 2a810a6, env
-       `.envs/meshsplat`): env ready (meshsplat_setup entry); notes from the code in `docs/meshsplatting_notes.md`
-       ((a) stage 1 triangles, (b) restricted Delaunay, (c) losses per stage, ground truth). Garden run
-       `slurm/meshsplat_garden.sbatch` job 43683069 training (H200; 43682836 stopped at a smoke test that could not
-       pass, 43683042 at train.py's imports: taichi 1.7.1's pip check; both fixed): PSNR vs the paper, time, memory,
-       counts, edge and aspect-ratio statistics, OBJ.
+1. [x] **Mesh Splatting on its own data:** done (meshsplat_setup and meshsplat_garden entries,
+       `docs/meshsplatting_notes.md`): garden PSNR 24.71 / SSIM 0.762 / LPIPS 0.217 (paper 24.70 / 0.762 / 0.217),
+       3.03M vertices, 6.29M faces, Table 3's connectivity reproduced; not a manifold, less isotropic than TS+.
 2. [x] **TS+ garden mesh as OBJ** with counts and edge statistics: done (tsplus_garden_mesh entry,
        `docs/results/2026-12-11_tsplus_garden_mesh.md`, `outputs/meshlab/garden_tsplus_43616771.obj`).
 3. [x] **MeshFlow check:** done (meshflow_check entry, `docs/results/2026-12-11_meshflow_default_pick.md`): its own
@@ -19,6 +16,9 @@ after each. MeshFlow retraining is not started yet (Fahad).
 4. [x] **5 Objaverse candidates** for the single test model, Smithsonian and RWTT download check: done
        (objaverse_candidates entry, `docs/results/2026-12-11_objaverse_candidates.md`, page
        https://claude.ai/artifact/3R4BsqioiJTC89Pob5R8Ek). Waiting for Fahad's pick.
+Then (proposed, after the pick): render the test model on the 24-view rig with its own texture; TS+, Mesh Splatting
+and the MeshFlow pipeline (default pick) on it, every mesh as OBJ under `outputs/meshlab/`; where anisotropy can enter
+Mesh Splatting.
 
 Plan of 11 Dec, second part (Fahad, 08:15, after the meeting page; `docs/decisions.md`, 2026-12-11), in order:
 A. [x] **a5 is the main Route A variant** (c5 won on Thingi by collapsing floaters; 19% flipped on ShapeNet's TSDF
@@ -98,6 +98,31 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  meshsplat_garden (plan after the meeting of 11 Dec, task 1: Mesh Splatting on its own data, garden)
+Goal: Mesh Splatting (official code at 2a810a6) on Mip-NeRF 360 garden with the authors' settings, against the paper
+  and our TS+ garden run: PSNR, time, memory, vertex and face counts, edge-length and aspect-ratio statistics, OBJ.
+Input: `data/mipnerf360_ms/garden` (images_4 and the COLMAP model of `data/mipnerf360/garden`, with its own priors:
+  Metric3D ViT-small normals, Depth Anything v2 Large depth, depth_params.json; 185 images, 24 held out).
+Config: `slurm/meshsplat_garden.sbatch` (train.py -i images_4 --quiet --eval --test_iterations -1, full_eval.py's
+  outdoor command; render.py with 4x supersampling; metrics.py), job 43683069, one H200 NVL, 32.1 min, host MaxRSS
+  11.8 GiB. Earlier tries: 43682836 (a smoke test that could not pass) and 43683042 (taichi 1.7.1's pip check broke
+  setuptools; TI_MANYLINUX2014_OK=1 now). Statistics: `mesh_stats.mesh_report` (new: triangles per vertex and face
+  edge-neighbours, the paper's own measures; 9 tests pass), recomputed for both garden meshes (jobs 43683222,
+  43683223; the other fields unchanged).
+Result: PSNR 24.71, SSIM 0.762, LPIPS 0.217 (paper 24.70 / 0.762 / 0.217; TS+ 25.14 / 0.779 / 0.226); training 30.1
+  min (paper: 48 min mean over Mip-NeRF 360 on an A100), peak GPU 25.2 GiB; V 3,028,643, F 6,286,559 (V/F 0.48,
+  paper 0.48); triangles per vertex 6.23, median 5 (paper 6.2, 5); faces with 0/1/2/3/4+ neighbours 2/9/16/19/54%
+  (paper's Table 3: 2/9/16/20/53%). Boundary edges 42.7%, non-manifold edges 1,996,233 (19.5%), 18,011 components.
+  Edge median 0.75% of the scene radius (TS+ 1.53%), 10.8 px in the nearest camera (TS+ 16.6); aspect ratio median
+  1.90, 47.3% >= 2, 7.7% >= 10 (TS+ 1.36, 25.8%, 4.0%).
+Notes / what I saw: the paper's garden result reproduces on the Grid with taichi 1.7.1 for gstaichi. The mesh is
+  twice as dense as TS+'s and far more connected, but not a manifold (54% of the faces touch 4 or more others) and
+  less isotropic; no loss acts on triangle shape, so its elongated faces come from the Delaunay step and the vertex
+  motion, not from a chosen anisotropy. OBJ: `outputs/meshlab/garden_meshsplat_43683069.obj` (297 MiB). Notes:
+  `docs/meshsplatting_notes.md`, "Garden run".
+Next: where anisotropy can enter Mesh Splatting (stage-1 triangle shape, the restricted Delaunay step, a shape term in
+  stage 3), on the single test model once it is picked.
 
 ### 2026-12-11  meshflow_check (plan after the meeting of 11 Dec, task 3: MeshFlow with its default input)
 Goal: MeshFlow on 2-3 of its own examples with its default input, exported; then our start meshes rebuilt with

@@ -1,7 +1,7 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 22:00 (plan after the meeting:
-tasks 2, 3 and 4 done; task 1's notes written, its garden run training).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 22:33 (plan after the meeting:
+all four tasks done; waiting for Fahad's pick of the test model).
 Last meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
 (slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004062-75c6), built from
 `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
@@ -28,11 +28,12 @@ Test model candidates (private page, task 4): https://claude.ai/artifact/3R4Bsqi
    Delaunay triangles whose dual Voronoi edge hits stage 1's soup (C++ BVH + Taichi Möller-Trumbore), once at
    iteration 11,000; 3D only (Qhull and the circumcentres are N-D, the rest is not, and in 6D the dual of a triangle is
    not a segment); (c) losses per stage (photometric; opacity < 5k; 2DGS and Metric3D normals > 5k; mono depth; vertex
-   depth > 12k); no ground-truth meshes in its data. **Garden run: job 43683069, training** (H200, since 21:53).
-   Two tries stopped early, both fixed: 43682836 at the restricted-Delaunay smoke test, which could not pass (a lone
-   icosphere has only convex-hull faces, which effrdel drops; the new test passes on CUDA, 5,224 faces with all 5,120
-   input faces, as effrdel's own steps on the CPU); 43683042 at train.py's imports (taichi 1.7.1 imports pip unless
-   TI_MANYLINUX2014_OK is set, which turns off setuptools' distutils redirect; now set).
+   depth > 12k); no ground-truth meshes in its data. **Garden run done (job 43683069, one H200,
+   30.1 min):** PSNR 24.71 / SSIM 0.762 / LPIPS 0.217 (paper 24.70 / 0.762 / 0.217; TS+ 25.14 / 0.779 / 0.226); peak
+   GPU 25.2 GiB; 3.03M vertices, 6.29M faces (V/F 0.48 as in the paper); Table 3's connectivity reproduced (54% of the
+   faces touch 4 or more others: 2.0M non-manifold edges, 19.5%); edge median 0.75% of the scene radius (TS+ 1.53%);
+   aspect ratio median 1.90, 47% >= 2 (TS+ 1.36, 26%). OBJ `outputs/meshlab/garden_meshsplat_43683069.obj`. Two
+   earlier tries stopped before training (a smoke test that could not pass; taichi 1.7.1's pip check), both fixed.
 2. **Done:** the Dec 6 TS+ garden mesh as OBJ (`outputs/meshlab/garden_tsplus_43616771.obj`, 130 MiB): 2.19 M vertices,
    0.97 M faces, a near-soup (91% boundary edges, 529k components); edge median 1.5% of the scene radius (16.6 px in
    the nearest camera); aspect ratio median 1.36, 26% >= 2 (`docs/results/2026-12-11_tsplus_garden_mesh.md`).
@@ -74,16 +75,15 @@ MeshFlow retraining is not started yet (Fahad).
 
 ## Blocked
 
-- **Nothing blocked.** Task 1's garden run is training (job 43683069).
+- **Nothing blocked.** All four tasks are done; the next experiments wait for Fahad's pick of the test model.
 
 ## Next 3 steps
 
-1. Task 1: the garden run's results (PSNR against the paper's 24.70, time, GPU and host memory, counts, edge and
-   aspect-ratio statistics, OBJ) into `docs/meshsplatting_notes.md`, side by side with TS+.
-2. After Fahad's pick: render the test model on the 24-view rig with its own texture, then TS+, Mesh Splatting and the
-   MeshFlow pipeline (default pick) on it.
-3. Mesh Splatting: where anisotropy can enter the method (stage 1 triangle shape, the restricted Delaunay step,
-   the losses), from the notes and the garden mesh's statistics.
+1. After Fahad's pick: render the test model on the 24-view rig with its own texture (plain grey if untextured).
+2. TS+, Mesh Splatting and the MeshFlow pipeline (default pick) on it, every mesh as OBJ under `outputs/meshlab/`,
+   with the same statistics (`mesh_stats`, `scripts/mesh_stats_table.py`).
+3. Where anisotropy can enter Mesh Splatting (stage-1 triangle shape, the restricted Delaunay step, a shape term in
+   stage 3), from `docs/meshsplatting_notes.md` and the garden mesh's statistics.
 
 Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited in the log (179 MB in all).
 
@@ -92,6 +92,9 @@ Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited i
 - **For Fahad:**
   - **Pick the test model** (page above). My recommendation: the Fire Hydrant (smooth body with small sharp parts,
     real paint, 90k faces).
+  - Mesh Splatting's garden mesh is not a manifold (19.5% of its edges have 3 or more faces; the paper's Table 3
+    shows the same). For simulation, CAD and printing: a manifold constraint inside "anisotropic Mesh Splatting", or
+    a repair step after it?
   - The Objaverse GLBs carry 1024 px textures (Sketchfab lists 2k-8k originals). Enough for renders at 518-1297 px?
     If not: the originals from Sketchfab (an account) or RWTT models (full resolution).
   - "TS+ keeps fixed, known cameras": recorded as my reading, no pose refinement during training. Correct?
@@ -103,7 +106,12 @@ Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited i
 - **For Prof. Zhong:** colour alignment as a remeshing step (resample the surface with the colour boundaries the vertices
   found as constraints) rather than vertex motion: still open. MeshFlow retraining: deferred (Fahad: not started yet).
 
-## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
+## Current numbers
+Mip-NeRF 360 garden, 11 Dec (`docs/meshsplatting_notes.md`): Mesh Splatting PSNR 24.71 / SSIM 0.762 / LPIPS 0.217
+(paper 24.70 / 0.762 / 0.217), 3.03M vertices, 6.29M faces, 42.7% boundary edges, 19.5% non-manifold edges; TS+ (6 Dec)
+25.14 / 0.779 / 0.226, 2.19M vertices, 0.97M faces, 90.7% boundary edges.
+
+Points vs GT, protocol v1, mean over the 12 set B shapes:
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now
 on) Chamfer 5.39, F1@0.01 0.662, NC 0.871, outliers > 0.02 21.3%, unobserved 10.1%; 12 views 4.83 / 0.644 / 0.859 /
 15.0% / 12.7%. 24 views with TSDF min_views 2 (11 Dec, item 4; proposed for the next round): 4.54 / 0.711 / 0.891 /

@@ -10,9 +10,11 @@ meshsplatting.github.io). Written 11 Dec 2026 from the official code and the pap
   (`third_party/` is never written to). Deviations from the README (Python 3.11, CUDA 12.6, torch 2.7.1), all because
   of the Grid's glibc 2.17: torch 2.6.0+cu124; libigl 2.5.1; **taichi 1.7.1 in place of gstaichi** (every gstaichi
   wheel needs glibc 2.27; effrdel's `import gstaichi as ti` gets taichi through a 3-line shim, see the setup script's
-  header); effrdel's BVH built without `-march=native`; mmcv 1.7.2 without compiled ops; no fused-ssim (optional in
-  the README; our TS+ env has none either).
-- **Run on garden:** `slurm/meshsplat_garden.sbatch` (results in the section "Garden run" below).
+  header; jobs set `TI_MANYLINUX2014_OK=1`, or taichi 1.7.1 imports pip and breaks train.py's later setuptools
+  import, see "Garden run"); effrdel's BVH built without `-march=native`; mmcv 1.7.2 without compiled ops; no
+  fused-ssim (optional in the README; our TS+ env has none either).
+- **Run on garden:** `slurm/meshsplat_garden.sbatch`, job 43683069: PSNR 24.71 / SSIM 0.762 / LPIPS 0.217 (paper
+  24.70 / 0.762 / 0.217), 3.03M vertices, 6.29M faces, 30 min on an H200 (section "Garden run" below).
 
 Line numbers refer to `third_party/mesh-splatting/` at 2a810a6 (`T` = `train.py`, `TM` = `scene/triangle_model.py`,
 `FW` = `submodules/diff-triangle-mesh-rasterization/cuda_rasterizer/forward.cu`, `RD` =
@@ -136,12 +138,84 @@ maps are on disk. `bash_scripts/m360_outdoor/eval_garden.sh` passes `--max_shape
 
 ## Garden run
 
-Pending: GPU partitions full (job script ready: `slurm/meshsplat_garden.sbatch`). It measures PSNR / SSIM / LPIPS on
-the held-out views against the paper (garden 24.70 / 0.762 / 0.217, Table 7; Mip-NeRF 360 mean 24.78), the training
-and rendering time (paper: 48 min on average on an A100 40GB, Table 2; it gives no GPU memory, Table 2's "Memory" is
-the file size), GPU memory (nvidia-smi every second) and host memory (sacct MaxRSS), the vertex and face counts, and the
-edge-length and aspect-ratio statistics of the final mesh (same code as for TS+:
-`docs/results/2026-12-11_tsplus_garden_mesh.md`), and exports `outputs/meshlab/garden_meshsplat_<job>.obj`.
+Job 43683069 (`slurm/meshsplat_garden.sbatch`): one H200 NVL, 32.1 min in all (training 30.1 min, rendering the 24
+test views 43 s), peak GPU memory 25.2 GiB (nvidia-smi every second, whole GPU), peak host memory 11.8 GiB (sacct
+MaxRSS). Outputs in `outputs/meshsplat_garden/ms_43683069/` (git-ignored); the OBJ for MeshLab is
+`outputs/meshlab/garden_meshsplat_43683069.obj` (297 MiB, per-vertex colour from the SH DC term, as for TS+). The
+priors came from job 43683042 and were reused: Metric3D ViT-small normals in 89 s and Depth Anything v2 Large depth in
+42 s, for the 185 images at 1297 x 840 (`images_4`). The final clean-up (faces with importance <= 0.5, then unused
+vertices) runs before the last save (T:372-396), so the saved state is the final mesh.
+
+Two tries stopped before training; both are fixed:
+- 43682836: the smoke test of the restricted Delaunay step could not pass. effrdel keeps only the Delaunay faces that
+  two tetrahedra share (`rdel/__init__.py:55`), and every face of a lone icosphere is on the convex hull. The test now
+  adds a centre point and an outer shell of points: on CUDA it gives back all 5,120 icosphere faces (5,224 faces in
+  all), as effrdel's own steps do on the CPU.
+- 43683042: train.py's imports. Unless `TI_MANYLINUX2014_OK` is set, taichi 1.7.1 (the stand-in for gstaichi) imports
+  pip to check its version (`taichi/_lib/utils.py:203-245`); setuptools' distutils hack then stops redirecting
+  distutils (`spec_for_pip`, Python < 3.12), and triton's later `import setuptools` (torchvision -> torch._dynamo)
+  fails an assertion. The job now sets the variable.
+
+### Against the paper
+
+| | paper | this run | TS+ garden (6 Dec, job 43616771) |
+|---|---|---|---|
+| PSNR / SSIM / LPIPS, garden test views | 24.70 / 0.762 / 0.217 (Table 7) | **24.71 / 0.762 / 0.217** | 25.14 / 0.779 / 0.226 |
+| training time | 48 min, mean over Mip-NeRF 360, A100 40GB (Table 2, Sec. 4) | 30.1 min, H200 NVL | 33.7 min, L40S |
+| GPU memory | not reported (Table 2's "Memory" matches the mesh file size, 100 MB) | 25.2 GiB peak | 22.8 GiB peak |
+| vertices / faces | 3M vertices, mean over Mip-NeRF 360 (Table 1); no count per scene | 3,028,643 / 6,286,559 | 2,194,592 / 968,728 |
+| vertices per face | 0.48 (supplement Sec. 5.4; the scene is not named) | 0.48 | 2.27 |
+| triangles per vertex ("vertex valence"): mean, median, share <= 4 | 6.2, 5, about 35% (supplement Sec. 5.4) | 6.23, 5, 43% | 1.32, 1, 100% |
+| faces with 0 / 1 / 2 / 3 / 4+ neighbouring triangles; mean (Table 3: garden, final mesh) | 2 / 9 / 16 / 20 / 53%; 3.7 | 2 / 9 / 16 / 19 / 54%; 3.9 | 60 / 32 / 6 / 2 / 0%; 0.5 |
+
+The run reproduces the paper's garden result: the image metrics to 0.01 dB, the vertex-to-face ratio, and Table 3's
+distribution to within one point per bin. Our neighbour count is the number of other faces sharing an edge
+(`mesh_stats.face_edge_neighbours`); that it matches Table 3 bin by bin suggests the paper counts the same way (it does
+not define it). The training times are not comparable: different GPUs, and the paper gives only the mean over scenes.
+
+### Mesh statistics: how dense, how isotropic
+
+Same code as for TS+ (`photo2mesh.eval.mesh_stats.mesh_report`, `docs/results/2026-12-11_tsplus_garden_mesh.md`);
+table by `scripts/mesh_stats_table.py`:
+
+| | TS+ (6 Dec, job 43616771) | Mesh Splatting (job 43683069) |
+|---|---|---|
+| GPU | NVIDIA L40S | NVIDIA H200 NVL |
+| PSNR / SSIM / LPIPS (held-out views) | 25.14 / 0.779 / 0.226 | 24.71 / 0.762 / 0.217 |
+| training time (min) | 33.7 | 30.1 |
+| rendering the test views (s) | 34 | 43 |
+| peak GPU memory (GiB, whole GPU) | 22.8 | 25.2 |
+| vertices (used) | 2,194,592 | 3,028,643 |
+| faces | 968,728 | 6,286,559 |
+| vertices per face | 2.27 | 0.48 |
+| boundary edges (share of edges) | 90.7% | 42.7% |
+| non-manifold edges | 0 | 1,996,233 |
+| connected components | 529,172 | 18,011 |
+| faces per component | 1.8 | 349.0 |
+| valence mean / median | 2.42 / 2 | 6.76 / 6 |
+| triangles per vertex: mean, median, share <= 4 | 1.32, 1, 100% | 6.23, 5, 43% |
+| faces with 0 / 1 / 2 / 3 / 4+ edge neighbours; mean | 60% / 32% / 6% / 2% / 0%; 0.5 | 2% / 9% / 16% / 19% / 54%; 3.9 |
+| edge length median, % of scene radius (p5, p95) | 1.53 (0.44, 4.72) | 0.75 (0.20, 2.71) |
+| edge length CV; p95 / p5 | 0.90; 10.8 | 0.86; 13.5 |
+| edge in the nearest camera, px: median (p5, p95) | 16.6 (5.2, 49.3) | 10.8 (2.9, 33.2) |
+| median edge px: nearest fifth -> farthest fifth | 26.4 -> 10.7 | 16.5 -> 8.6 |
+| median edge length / radius: nearest -> farthest fifth | 0.0116 -> 0.0266 | 0.0072 -> 0.0150 |
+| aspect ratio R/2r: median, mean, p95, p99 | 1.36, 3.18, 7.99, 34.1 | 1.90, 4.42, 14.03, 42.3 |
+| faces with aspect ratio >= 2 / >= 5 / >= 10 | 25.8% / 8.2% / 4.0% | 47.3% / 17.3% / 7.7% |
+| longest / shortest edge of a face: median (p95) | 1.79 (4.16) | 2.15 (5.54) |
+
+- **How dense:** about twice as dense as TS+: median edge 0.75% of the scene radius (TS+ 1.53%), 10.8 px in the
+  nearest camera (TS+ 16.6 px). Density follows the camera distance only weakly: over the nearest four fifths of the
+  edges (by distance to the nearest camera) the median edge stays at 0.006-0.008 of the radius and doubles only in the
+  farthest fifth (0.015); in pixels it falls from 16.5 to 8.6 from the nearest to the farthest fifth.
+- **How isotropic:** less than TS+: aspect ratio R/2r median 1.90 (TS+ 1.36); 47% of the faces at 2 or more, 17% at 5
+  or more, 7.7% at 10 or more; longest / shortest edge median 2.15 (p95 5.54). No loss acts on triangle shape (section
+  (c)), so these elongated faces are what the restricted Delaunay step and the vertex motion of stage 3 leave, not an
+  anisotropy the method chooses.
+- **Connectivity:** far more connected than TS+ (42.7% boundary edges against 90.7%; 18,011 components against
+  529,172), but not a manifold: 1,996,233 of the 10,237,517 edges (19.5%) are shared by three or more faces, which is
+  why 54% of the faces have 4 or more neighbours (Table 3 shows the same, 53%, and reads it as "well connected"). For
+  simulation, CAD or printing the mesh would need a manifold repair first.
 
 Sources: [arXiv HTML v1](https://arxiv.org/html/2512.06818v1),
 [CVF page](https://openaccess.thecvf.com/content/CVPR2026/html/Held_MeshSplatting_Differentiable_Rendering_with_Opaque_Meshes_CVPR_2026_paper.html),

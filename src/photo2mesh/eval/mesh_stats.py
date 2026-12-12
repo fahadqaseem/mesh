@@ -124,6 +124,18 @@ def unique_edges_fast(faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.stack([key // n, key % n], 1), cnt
 
 
+def face_edge_neighbours(faces: np.ndarray) -> np.ndarray:
+    """Per face, the number of other faces sharing one of its edges: at most 3 on a manifold, more next to non-manifold
+    edges. Mesh Splatting's Table 3 ("triangle connectivity", Sec. 4.5) reports this distribution (0, 1, 2, 3, 4+)."""
+    f = np.asarray(faces, np.int64)
+    if not len(f):
+        return np.zeros(0, np.int64)
+    n = int(f.max()) + 1
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])      # rows k*F + i: edge k of face i
+    _, inv, cnt = np.unique(e.min(1) * n + e.max(1), return_inverse=True, return_counts=True)
+    return (cnt[inv.ravel()] - 1).reshape(3, -1).sum(0)
+
+
 def components_fast(faces: np.ndarray) -> int:
     """Number of connected components, faces joined through shared vertices (as face_components), with scipy."""
     from scipy.sparse import coo_matrix
@@ -183,6 +195,8 @@ def mesh_report(vertices: np.ndarray, faces: np.ndarray, cam_centres: np.ndarray
     with np.errstate(divide="ignore", invalid="ignore"):
         edge_ratio = side.max(1) / side.min(1)
     val = np.bincount(e.ravel(), minlength=len(v))[used]
+    inc = np.bincount(f.ravel(), minlength=len(v))[used]
+    nb = face_edge_neighbours(f)
     rep = {
         "V_stored": int(len(v)), "V_used": int(len(used)), "F": int(len(f)),
         "F_over_V": len(f) / max(len(used), 1), "V_over_F": len(used) / max(len(f), 1),
@@ -193,6 +207,13 @@ def mesh_report(vertices: np.ndarray, faces: np.ndarray, cam_centres: np.ndarray
         "components": components_fast(f),
         "valence": {"mean": float(val.mean()), "median": float(np.median(val)), "share_le4": float((val <= 4).mean()),
                     "share_6": float((val == 6).mean())},
+        # Mesh Splatting's own measures (supplement Sec. 5.4: "vertex valence" = incident triangles; Table 3)
+        "triangles_per_vertex": {"mean": float(inc.mean()), "median": float(np.median(inc)),
+                                 "share_le4": float((inc <= 4).mean()),
+                                 "share_5_8": float(((inc >= 5) & (inc <= 8)).mean())},
+        "face_edge_neighbours": {"mean": float(nb.mean()),
+                                 "shares": {**{str(k): float((nb == k).mean()) for k in range(4)},
+                                            "4+": float((nb >= 4).mean())}},
         "bbox_diag": diag,
         "edge_length": percentiles(length),
         "edge_length_over_median": percentiles(length / med),

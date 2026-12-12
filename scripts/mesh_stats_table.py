@@ -44,6 +44,14 @@ def rows(st: dict, ms: dict) -> dict[str, str]:
         "faces per component": (f"{ms['F'] / ms['components']:.1f}" if ms.get("components") else ""),
         "valence mean / median": (f"{ms['valence']['mean']:.2f} / {ms['valence']['median']:.0f}" if "valence" in ms else ""),
     }
+    tv = ms.get("triangles_per_vertex")      # Mesh Splatting's "vertex valence" (supplement Sec. 5.4)
+    if tv:
+        r["triangles per vertex: mean, median, share <= 4"] = f"{tv['mean']:.2f}, {tv['median']:.0f}, {tv['share_le4']:.0%}"
+    fn = ms.get("face_edge_neighbours")      # Mesh Splatting's Table 3
+    if fn:
+        sh = fn["shares"]
+        r["faces with 0 / 1 / 2 / 3 / 4+ edge neighbours; mean"] = (
+            " / ".join(f"{sh[k]:.0%}" for k in ("0", "1", "2", "3", "4+")) + f"; {fn['mean']:.1f}")
     e = ms.get("edge_length_over_scene_radius")
     if e:
         r["edge length median, % of scene radius (p5, p95)"] = f"{100 * e['p50']:.2f} ({100 * e['p5']:.2f}, {100 * e['p95']:.2f})"

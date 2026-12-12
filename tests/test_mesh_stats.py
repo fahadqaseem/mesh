@@ -87,3 +87,16 @@ def test_distance_bins_follow_the_distance():
     assert np.allclose([r["median_length"] / (0.01 * 0.5 * (r["dist_from"] + r["dist_to"])) for r in rows], 1.0,
                        atol=0.02)
     assert all(r["median_px"] == 7.0 for r in rows) and np.isclose(rows[0]["dist_from"], 0.1)
+
+
+def test_face_edge_neighbours_and_triangles_per_vertex():
+    from photo2mesh.eval.mesh_stats import face_edge_neighbours, mesh_report
+
+    tet = np.array([[0, 1, 2], [0, 3, 1], [1, 3, 2], [0, 2, 3]])       # closed: 3 neighbours each, 3 faces per vertex
+    assert face_edge_neighbours(tet).tolist() == [3, 3, 3, 3]
+    book = np.array([[0, 1, 2], [0, 1, 3], [0, 1, 4]])                 # three pages on one non-manifold edge
+    assert face_edge_neighbours(book).tolist() == [2, 2, 2]
+    assert face_edge_neighbours(np.array([[0, 1, 2]])).tolist() == [0]
+    v = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1.0]])
+    rep = mesh_report(v, tet)
+    assert rep["triangles_per_vertex"]["mean"] == 3.0 and rep["face_edge_neighbours"]["shares"]["3"] == 1.0
