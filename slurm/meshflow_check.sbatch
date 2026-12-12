@@ -28,8 +28,10 @@ if [ ! -f $OUTA/generated_meshes/4533664683.glb ]; then
       --output $ROOT/$OUTA) 2>&1 | grep -vE "it/s\]|^\s*$" | tail -20
 fi
 mkdir -p outputs/meshlab/meshflow_examples outputs/meshlab/start_meshes
-for g in $OUTA/generated_meshes/*.glb; do
-  python scripts/mesh_export.py --mesh $g --out outputs/meshlab/meshflow_examples/$(basename ${g%.glb}).obj | head -1
+for g in $OUTA/generated_meshes/*.glb; do          # full output to a file: '| head -1' broke the pipe (job 43681864)
+  n=$(basename ${g%.glb})
+  python scripts/mesh_export.py --mesh $g --out outputs/meshlab/meshflow_examples/$n.obj > $OUTA/${n}_export.txt
+  head -1 $OUTA/${n}_export.txt
 done
 
 SETB="103356 105924 1146183 290506 40550 593381 59706 697228 73155 77949 84620 94668"
@@ -42,12 +44,13 @@ for b in $(echo $STARTS | tr ' ' '\n' | sort -u); do
   sc=$(python -c "import json; print(json.load(open('outputs/$b/mesh/meshflow_s0.json'))['scene'])")
   if [ ! -f outputs/$src/mesh/meshflow_s0.json ]; then
     python scripts/mesh_eval.py --points outputs/$src/align/points_aligned.ply --scene $sc --out outputs/$src/mesh \
-        --seed 0 --dtype fp32 2>&1 | grep -E "^\[mesh_eval\]|Error|error" | tail -3
+        --seed 0 --dtype fp32 2>&1 | grep -E "^\[mesh_eval\]|Error|error" | tail -3 || echo "[start] $src: mesh_eval failed"
   fi
+  [ -f outputs/$src/mesh/meshflow_s0.json ] || continue   # one failed start does not stop the others
   for m in $b $src; do
     [ -f outputs/meshlab/start_meshes/${m}_meshflow_s0.obj ] || \
       python scripts/mesh_export.py --mesh outputs/$m/mesh/meshflow_s0.ply --out outputs/meshlab/start_meshes/${m}_meshflow_s0.obj \
-          > /dev/null
+          > /dev/null || echo "[export] failed: $m"
   done
   python -c "
 import json; a=json.load(open('outputs/$b/mesh/meshflow_s0.json')); r=json.load(open('outputs/$src/mesh/meshflow_s0.json'))
