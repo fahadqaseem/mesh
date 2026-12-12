@@ -8,13 +8,14 @@ after each. MeshFlow retraining is not started yet (Fahad).
 1. [ ] **Mesh Splatting on its own data** (official code `meshsplatting/mesh-splatting` at 2a810a6, env
        `.envs/meshsplat`): env ready (meshsplat_setup entry); notes from the code in `docs/meshsplatting_notes.md`
        ((a) stage 1 triangles, (b) restricted Delaunay, (c) losses per stage, ground truth). Garden run
-       `slurm/meshsplat_garden.sbatch` job 43682836 queued (GPU partitions full): PSNR vs the paper, time, memory,
+       `slurm/meshsplat_garden.sbatch` job 43683042 queued (43682836 stopped at a smoke test that could not pass;
+       fixed): PSNR vs the paper, time, memory,
        counts, edge and aspect-ratio statistics, OBJ.
 2. [x] **TS+ garden mesh as OBJ** with counts and edge statistics: done (tsplus_garden_mesh entry,
        `docs/results/2026-12-11_tsplus_garden_mesh.md`, `outputs/meshlab/garden_tsplus_43616771.obj`).
 3. [ ] **MeshFlow check:** its own examples (3 gallery clouds of the facebook/meshflow Space) with its default input,
-       and our start meshes rebuilt with the default random pick (no FPS): `slurm/meshflow_check.sbatch` job 43681864
-       queued.
+       and our start meshes rebuilt with the default random pick (no FPS): `slurm/meshflow_check.sbatch` job 43683043
+       queued (43681864 ran MeshFlow on the 3 examples, then stopped on a broken pipe in the export loop; fixed).
 4. [x] **5 Objaverse candidates** for the single test model, Smithsonian and RWTT download check: done
        (objaverse_candidates entry, `docs/results/2026-12-11_objaverse_candidates.md`, page
        https://claude.ai/artifact/3R4BsqioiJTC89Pob5R8Ek). Waiting for Fahad's pick.
@@ -148,11 +149,12 @@ Config: `slurm/meshsplat_setup.sbatch`: torch 2.6.0+cu124, libigl 2.5.1, effrdel
   file; the test was on stdin); job 43682528 (mdt13, 18 s) passed: imports, a Taichi kernel with torch ndarrays on
   the CPU.
 Result: env ready; Taichi prints "restricted version (no Vulkan / GGUI)" and a glibc warning but runs. The CUDA path
-  is checked at the start of the garden job (`scripts/rdel_smoke.py`: the restricted Delaunay of an icosphere must
-  give back its faces), before any training.
+  is checked at the start of the garden job (`scripts/rdel_smoke.py`: the restricted Delaunay of an icosphere with a
+  centre point and an outer shell of points must give back the icosphere's faces; a lone icosphere gives none, since
+  effrdel drops faces on the convex hull), before any training.
 Notes / what I saw: `pip check` notes that effrdel wants gstaichi (expected); `pip freeze` cannot read git details of
   the copied effrdel (harmless).
-Next: garden run, job 43682836.
+Next: garden run, job 43683042 (43682836 stopped at the first version of the smoke test).
 
 ### 2026-12-11  minviews2_rerun (plan of 11 Dec, second part, item C: TSDF min_views 2 as the default)
 Goal: min_views 2 is approved as the TSDF default (24 views + min_views 2 beat 12 views on every column); rerun the

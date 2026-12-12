@@ -1,6 +1,6 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 20:38 (plan after the meeting:
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 21:36 (plan after the meeting:
 tasks 2 and 4 done; task 1's env ready and notes from the code written, its garden run queued; task 3 queued).
 Last meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
 (slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004062-75c6), built from
@@ -28,12 +28,14 @@ Test model candidates (private page, task 4): https://claude.ai/artifact/3R4Bsqi
    Delaunay triangles whose dual Voronoi edge hits stage 1's soup (C++ BVH + Taichi Möller-Trumbore), once at
    iteration 11,000; 3D only (Qhull and the circumcentres are N-D, the rest is not, and in 6D the dual of a triangle is
    not a segment); (c) losses per stage (photometric; opacity < 5k; 2DGS and Metric3D normals > 5k; mono depth; vertex
-   depth > 12k); no ground-truth meshes in its data. **Garden run: job 43682836, queued** (GPU partitions full); it
-   starts with a restricted-Delaunay smoke test on the GPU.
+   depth > 12k); no ground-truth meshes in its data. **Garden run: job 43683042, queued**; it starts with a
+   restricted-Delaunay smoke test on the GPU. The first try (43682836) stopped there: that test could not pass (a lone
+   icosphere has only convex-hull faces, which effrdel drops); the new one passes with effrdel's own steps on the CPU.
 2. **Done:** the Dec 6 TS+ garden mesh as OBJ (`outputs/meshlab/garden_tsplus_43616771.obj`, 130 MiB): 2.19 M vertices,
    0.97 M faces, a near-soup (91% boundary edges, 529k components); edge median 1.5% of the scene radius (16.6 px in
    the nearest camera); aspect ratio median 1.36, 26% >= 2 (`docs/results/2026-12-11_tsplus_garden_mesh.md`).
-3. **MeshFlow check: job 43681864, queued.** Its own examples (the repo has none: 3 gallery clouds of the
+3. **MeshFlow check: job 43683043, queued** (43681864 ran MeshFlow on the examples, then stopped on a broken pipe;
+   fixed). Its own examples (the repo has none: 3 gallery clouds of the
    facebook/meshflow Space at 6598f8d, chair, goblet, deer) with its default input, then our start meshes rebuilt with
    the default random pick, against the FPS ones (vertex counts, Chamfer).
 4. **Done:** 5 Objaverse candidates on the page above, Fire Hydrant recommended (Owl, Birkenstock sandal, Fire
@@ -70,7 +72,7 @@ MeshFlow retraining is not started yet (Fahad).
 ## Blocked
 
 - **Nothing blocked.** The GPU partitions (galhp, gmsap) are full tonight, so tasks 1 and 3 wait in the queue (jobs
-  43682836 and 43681864).
+  43683042 and 43683043).
 
 ## Next 3 steps
 
