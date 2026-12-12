@@ -3,6 +3,22 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
+Plan after the meeting of 11 Dec (Fahad; decisions in `docs/decisions.md`, 2026-12-11), in order, commit and push
+after each. MeshFlow retraining is not started yet (Fahad).
+1. [ ] **Mesh Splatting on its own data** (official code `meshsplatting/mesh-splatting` at 2a810a6, env
+       `.envs/meshsplat`): env ready (meshsplat_setup entry); notes from the code in `docs/meshsplatting_notes.md`
+       ((a) stage 1 triangles, (b) restricted Delaunay, (c) losses per stage, ground truth). Garden run
+       `slurm/meshsplat_garden.sbatch` job 43682836 queued (GPU partitions full): PSNR vs the paper, time, memory,
+       counts, edge and aspect-ratio statistics, OBJ.
+2. [x] **TS+ garden mesh as OBJ** with counts and edge statistics: done (tsplus_garden_mesh entry,
+       `docs/results/2026-12-11_tsplus_garden_mesh.md`, `outputs/meshlab/garden_tsplus_43616771.obj`).
+3. [ ] **MeshFlow check:** its own examples (3 gallery clouds of the facebook/meshflow Space) with its default input,
+       and our start meshes rebuilt with the default random pick (no FPS): `slurm/meshflow_check.sbatch` job 43681864
+       queued.
+4. [x] **5 Objaverse candidates** for the single test model, Smithsonian and RWTT download check: done
+       (objaverse_candidates entry, `docs/results/2026-12-11_objaverse_candidates.md`, page
+       https://claude.ai/artifact/3R4BsqioiJTC89Pob5R8Ek). Waiting for Fahad's pick.
+
 Plan of 11 Dec, second part (Fahad, 08:15, after the meeting page; `docs/decisions.md`, 2026-12-11), in order:
 A. [x] **a5 is the main Route A variant** (c5 won on Thingi by collapsing floaters; 19% flipped on ShapeNet's TSDF
        starts vs 4% for a5): recorded in decisions.md.
@@ -81,6 +97,62 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-11  objaverse_candidates (plan after the meeting of 11 Dec, task 4: candidates for the single test model)
+Goal: 5 Objaverse candidates for the one test model of all experiments (medium complexity, real textures, no texture
+  painted onto a flat box) with thumbnails, licences and sizes, for Fahad to pick; can Smithsonian scans and RWTT be
+  downloaded? Not all of Objaverse.
+Input: Objaverse 1.0 metadata (allenai/objaverse at d77892b, 577 MB, no objects); Objaverse-XL's Smithsonian list
+  (allenai/objaverse-xl at ee4fa27); the Smithsonian 3D API; RWTT's site, metadata and first zip.
+Config: `scripts/objaverse_candidates.py` (rule fixed before looking: LVIS, CC BY / CC0, >= 2048 px texture on
+  Sketchfab, 20k-300k faces, a capture method named, no low-poly or stylised tags; ranked staff pick, likes) inside
+  CPU job 43681250 (srun --overlap, 39 s, 0.4 GB); top 80 thumbnails viewed; 14 GLBs downloaded (85 MiB) and
+  inspected and rendered by `scripts/objaverse_inspect.py` (same way, 18 s and 25 s); page by `scripts/objaverse_page.py`.
+Result: funnel 798,759 -> 46,207 LVIS -> 40,233 licence -> 16,461 texture -> 5,848 size -> 1,613 scan named -> 1,594.
+  Five, all CC BY 4.0 photogrammetry, none watertight: Fire Hydrant (recommended; 90k faces, staff pick), Owl (160k),
+  Birkenstock sandal (78k, one piece), Fire extinguisher (29k, one piece), Gargoyle statue (62k). Every Objaverse GLB
+  looked at has 1024 px textures (Sketchfab originals 2k-8k). Smithsonian: downloadable, CC0 (2,407 in
+  Objaverse-XL), web GLBs Draco-compressed (DracoPy decodes the test file: 94,836 V / 150,000 F), the test scan has no
+  colour map. RWTT: downloadable (568 models, 7 zips, 41 GB; single files by range requests), full-resolution
+  textures (4096 px x 290, 8192 px x 212), 407 of 568 CC BY.
+Notes / what I saw: details and the page in `docs/results/2026-12-11_objaverse_candidates.md`. The test model sets the
+  rig for every later run, so the pick waits for Fahad.
+Next: render the picked model on the 24-view rig (plain renders of its own texture; untextured models plain grey),
+  then TS+, Mesh Splatting and the MeshFlow pipeline on it.
+
+### 2026-12-11  tsplus_garden_mesh (plan after the meeting of 11 Dec, task 2: the Dec 6 TS+ garden mesh as OBJ)
+Goal: the TS+ garden run of 6 Dec (job 43616771) as an OBJ for MeshLab, with vertex and face counts and edge
+  statistics (how dense, how isotropic), the baseline for Mesh Splatting's garden mesh (task 1).
+Input: `outputs/ts_garden/tsplus_43616771/point_cloud/iteration_30000/point_cloud_state_dict.pt`, its cameras.json.
+Config: `scripts/mesh_export.py` with `--train-width 1297` through `slurm/mesh_export.sbatch` (jobs 43681258: pixel
+  column with the COLMAP-width focal, 4x too large; 43681866: corrected; 43682514: adds edge length by camera
+  distance, 37 s, 1.0 GB). Statistics: `mesh_stats.mesh_report` (new: unique edges, components, valence, edge length
+  vs median / bbox / scene radius / nearest camera, aspect ratio R/2r, distance bins; 8 tests pass).
+Result: V 2,194,592, F 968,728 (V/F 2.27), boundary edges 90.7%, 529,172 components, valence mean 2.42; edge length
+  median 1.5% of the scene radius, p95/p5 10.8, 16.6 px median in the nearest camera; aspect ratio median 1.36, 25.8%
+  >= 2, 4.0% >= 10. Edges grow from 1.2% to 2.7% of the radius from the nearest to the farthest fifth while their
+  image size falls from 26 to 11 px. OBJ 130 MiB: `outputs/meshlab/garden_tsplus_43616771.obj`.
+Notes / what I saw: TS+'s garden output is a near-soup, not a connected mesh; mostly near-equilateral triangles
+  with a thin tail. `docs/results/2026-12-11_tsplus_garden_mesh.md`.
+Next: the same statistics for Mesh Splatting's garden mesh (task 1).
+
+### 2026-12-11  meshsplat_setup (plan after the meeting of 11 Dec, task 1: Mesh Splatting env on the Grid)
+Goal: the official Mesh Splatting code in its own env, for the garden run.
+Input: `third_party/mesh-splatting` at 2a810a6 (submodules diff-triangle-mesh-rasterization b27f283, effrdel
+  79a417f, simple-knn 86710c2), built from copies in `.envs/meshsplat-build/`.
+Config: `slurm/meshsplat_setup.sbatch`: torch 2.6.0+cu124, libigl 2.5.1, effrdel without -march=native, mmcv 1.7.2
+  without ops, no fused-ssim. Job 43681250 (mdt13, 13:49) failed its import test: gstaichi 2.4.0, tagged
+  manylinux2014, needs glibc 2.27 ("/lib64/libm.so.6: version GLIBC_2.27 not found"); every gstaichi wheel does. Now
+  taichi 1.7.1 (the newest real manylinux2014 cp311 wheel) stands in through a 3-line `gstaichi` shim on a .pth path
+  (effrdel's intersect.py uses only core Taichi API). Job 43682354 failed in my test kernel (Taichi needs a source
+  file; the test was on stdin); job 43682528 (mdt13, 18 s) passed: imports, a Taichi kernel with torch ndarrays on
+  the CPU.
+Result: env ready; Taichi prints "restricted version (no Vulkan / GGUI)" and a glibc warning but runs. The CUDA path
+  is checked at the start of the garden job (`scripts/rdel_smoke.py`: the restricted Delaunay of an icosphere must
+  give back its faces), before any training.
+Notes / what I saw: `pip check` notes that effrdel wants gstaichi (expected); `pip freeze` cannot read git details of
+  the copied effrdel (harmless).
+Next: garden run, job 43682836.
 
 ### 2026-12-11  minviews2_rerun (plan of 11 Dec, second part, item C: TSDF min_views 2 as the default)
 Goal: min_views 2 is approved as the TSDF default (24 views + min_views 2 beat 12 views on every column); rerun the

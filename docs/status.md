@@ -1,10 +1,12 @@
 # Status
 
-Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 20:00 (meeting decisions of 11 Dec
-recorded; task 1 of the new plan started: Mesh Splatting env build job 43681204 queued).
+Snapshot, rewritten at the end of every work block. Last updated: Fri 2026-12-11, 20:38 (plan after the meeting:
+tasks 2 and 4 done; task 1's env ready and notes from the code written, its garden run queued; task 3 queued).
 Last meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifact/CeJXaEkMiMb3xq9dT7izGq
 (slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004062-75c6), built from
 `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
+Test model candidates (private page, task 4): https://claude.ai/artifact/3R4BsqioiJTC89Pob5R8Ek
+(slug 138e1799-505b-41dc-99b5-c6f0187856d9, version 1797039380-500c), built by `scripts/objaverse_page.py`.
 
 ## Decisions of the meeting of 11 Dec (Prof. Zhong; rows in `docs/decisions.md`)
 - **New main direction (a quick paper): make Mesh Splatting anisotropic, inside the method** (Held et al., CVPR 2026,
@@ -18,16 +20,27 @@ Last meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifa
   against the decisions of 13 and 16 Nov. MeshFlow's default random pick is the standard from now on.
 
 ## Now: plan after the meeting (Fahad, 11 Dec), in order, commit and push after each
-1. **Mesh Splatting on its own data** (started): official code `meshsplatting/mesh-splatting` at 2a810a6 (linked from
-   the project page) in its own env `.envs/meshsplat` (build job 43681204); the garden scene against our TS+ run of
-   6 Dec; PSNR against the paper (garden 24.70, Table 7; Mip-NeRF 360 mean 24.78), time, memory, vertex and face counts,
-   edge-length and aspect-ratio statistics, mesh as OBJ; `docs/meshsplatting_notes.md` (stage 1 triangles, stage 2
-   restricted Delaunay, loss terms per stage, ground-truth meshes in its data).
-2. The Dec 6 TS+ garden mesh as OBJ, with vertex and face counts and edge statistics.
-3. MeshFlow on 2 or 3 of its own example models with its default input; our start meshes rebuilt with the default random
-   input (vertex counts, Chamfer).
-4. 5 Objaverse candidates for the single test model (thumbnails, licences, sizes) for Fahad to pick; can Smithsonian
-   scans and RWTT be downloaded? Not all of Objaverse yet.
+1. **Mesh Splatting on its own data** (official code `meshsplatting/mesh-splatting` at 2a810a6, linked from the
+   project page): env `.envs/meshsplat` ready (taichi 1.7.1 stands in for gstaichi, whose wheels all need glibc 2.27;
+   meshsplat_setup entry). Notes from the code: `docs/meshsplatting_notes.md`: (a) stage 1 is an indexed set of
+   triangles with per-vertex SH colour and opacity (a triangle's opacity is the minimum of its vertices) and one global
+   window sharpness annealed 1 -> 0.0001; (b) stage 2 is effrdel: SciPy (Qhull) 3D Delaunay of the vertices, then the
+   Delaunay triangles whose dual Voronoi edge hits stage 1's soup (C++ BVH + Taichi Möller-Trumbore), once at
+   iteration 11,000; 3D only (Qhull and the circumcentres are N-D, the rest is not, and in 6D the dual of a triangle is
+   not a segment); (c) losses per stage (photometric; opacity < 5k; 2DGS and Metric3D normals > 5k; mono depth; vertex
+   depth > 12k); no ground-truth meshes in its data. **Garden run: job 43682836, queued** (GPU partitions full); it
+   starts with a restricted-Delaunay smoke test on the GPU.
+2. **Done:** the Dec 6 TS+ garden mesh as OBJ (`outputs/meshlab/garden_tsplus_43616771.obj`, 130 MiB): 2.19 M vertices,
+   0.97 M faces, a near-soup (91% boundary edges, 529k components); edge median 1.5% of the scene radius (16.6 px in
+   the nearest camera); aspect ratio median 1.36, 26% >= 2 (`docs/results/2026-12-11_tsplus_garden_mesh.md`).
+3. **MeshFlow check: job 43681864, queued.** Its own examples (the repo has none: 3 gallery clouds of the
+   facebook/meshflow Space at 6598f8d, chair, goblet, deer) with its default input, then our start meshes rebuilt with
+   the default random pick, against the FPS ones (vertex counts, Chamfer).
+4. **Done:** 5 Objaverse candidates on the page above, Fire Hydrant recommended (Owl, Birkenstock sandal, Fire
+   extinguisher, Gargoyle statue; all CC BY 4.0 photogrammetry, 29k-160k faces). Smithsonian (CC0; web GLBs
+   Draco-compressed; many scans without colour) and RWTT (568 models, 41 GB in 7 zips, single models by range
+   requests, full-resolution textures) can both be downloaded (`docs/results/2026-12-11_objaverse_candidates.md`).
+   Downloaded: Objaverse metadata (577 MB) and 14 GLBs (85 MiB) only.
 MeshFlow retraining is not started yet (Fahad).
 
 ## What works
@@ -38,40 +51,52 @@ MeshFlow retraining is not started yet (Fahad).
   the photos (`--labels --check-against`), and held-out views in the training photos' draw order
   (`scripts/shapenet_consistent_heldout.py`; finished runs re-scored by `scripts/rescore_heldout.py`).
 - **Slurm:** GPU jobs on galhp (L40S) or gmsap (H200); CPU jobs on mdtp without mdt25. When the CPU queue is full,
-  short CPU steps run inside one of our running GPU jobs (`srun --jobid=<raw job id> --overlap`; an array task's raw
-  id from `squeue -o %A`; set SLURM_SUBMIT_DIR before sourcing `slurm/common.sh`).
+  short CPU steps run inside one of our running jobs (`srun --jobid=<raw job id> --overlap`; an array task's raw
+  id from `squeue -o %A`; set SLURM_SUBMIT_DIR before sourcing `slurm/common.sh`). The scratchpad in /tmp is local to
+  the login node: pass files to such steps by their paths in the repo.
 - **Route A:** TS+ from the MeshFlow mesh with fixed faces; variants E1/E2, random background, slow vertices, (a)-(e);
   training cameras from GT or from the pipeline's VGGT run.
 - **Measurements:** held-out PSNR (whole image and on the object), Chamfer, flips, Sim(3)-ICP Chamfer,
-  colour-boundary test with a control, clean-up re-render.
+  colour-boundary test with a control, clean-up re-render; **mesh statistics** for any indexed mesh
+  (`mesh_stats.mesh_report`: counts, boundary and non-manifold edges, components, valence, edge length vs median /
+  bounding box / scene radius / nearest camera in pixels, by camera distance, aspect ratio R/2r).
+- **OBJ for MeshLab** from a TS+ or Mesh Splatting state dict or any mesh file (`scripts/mesh_export.py`,
+  `slurm/mesh_export.sbatch`), with vertex colours.
+- **Mesh Splatting env** (`.envs/meshsplat`, `slurm/meshsplat_setup.sbatch`); garden job with priors (Metric3D
+  ViT-small normals as its own script, Depth Anything v2 Large depth), training, rendering, metrics, statistics, OBJ.
+- **Objaverse:** shortlist from metadata (`scripts/objaverse_candidates.py`), inspection and renders with the files'
+  own textures (`scripts/objaverse_inspect.py`), candidates page (`scripts/objaverse_page.py`).
 
 ## Blocked
 
-- **Nothing.** The GPU partitions are full tonight (all 20 L40S and 16 H200 in use, 8 jobs waiting), so GPU jobs queue.
+- **Nothing blocked.** The GPU partitions (galhp, gmsap) are full tonight, so tasks 1 and 3 wait in the queue (jobs
+  43682836 and 43681864).
 
 ## Next 3 steps
 
-1. Task 1: build the env, run garden with the paper's settings (Metric3D normals and Depth Anything v2 depth, as the
-   paper says it uses both), measure, export, write the notes.
-2. Tasks 2 and 3: TS+ garden mesh as OBJ with statistics; MeshFlow's own examples; start meshes with the default random
-   pick.
-3. Task 4: Objaverse candidates; Smithsonian and RWTT download check.
+1. Task 1: the garden run's results (PSNR against the paper's 24.70, time, GPU and host memory, counts, edge and
+   aspect-ratio statistics, OBJ) into `docs/meshsplatting_notes.md`, side by side with TS+.
+2. Task 3: MeshFlow's own examples exported as OBJ; default-pick start meshes vs the FPS ones (V, Chamfer, F1, NC).
+3. After Fahad's pick: render the test model on the 24-view rig with its own texture, then TS+, Mesh Splatting and the
+   MeshFlow pipeline on it.
 
 Keep `outputs/tmp/`: `mb_check/`, `screen_check/` and `smoke/` there are cited in the log (179 MB in all).
 
 ## Open questions
 
-- **For Prof. Zhong:** colour alignment as a remeshing step (resample the surface with the colour boundaries the vertices
-  found as constraints) rather than vertex motion: not among the meeting notes I was given; still open. MeshFlow
-  retraining: deferred (Fahad: not started yet).
 - **For Fahad:**
-  - Step 2's rule ranks the valid variants by whole-image held-out PSNR, which favours c5 through the background
-    (min_views 2 starts: c5 29.19 vs a5 28.02, while a5 leads on the object, 27.23 vs 26.99, and on Chamfer). Rank by
-    PSNR on the object in future comparisons?
-  - The same rule for methods that change the faces: ball pivoting passes its letter (folds on 1.6% of faces,
-    Chamfer x1.04) with holes over half the area. Add a clause (e.g. area / start >= 0.9 and no new boundary edges)
-    before such methods are compared again? Until then I do not count it as a pass.
-  - (Closed by the dataset decision: e5 on ShapeNet.)
+  - **Pick the test model** (page above). My recommendation: the Fire Hydrant (smooth body with small sharp parts,
+    real paint, 90k faces).
+  - The Objaverse GLBs carry 1024 px textures (Sketchfab lists 2k-8k originals). Enough for renders at 518-1297 px?
+    If not: the originals from Sketchfab (an account) or RWTT models (full resolution).
+  - "TS+ keeps fixed, known cameras": recorded as my reading, no pose refinement during training. Correct?
+  - CLAUDE.md's "Decisions so far" and "Current task" still describe the MeshFlow + HD-PEA plan (not edited: it is
+    the project brief). Update it to the new main direction?
+  - From before, still open: step 2's rule ranks by whole-image held-out PSNR, which favours c5 through the
+    background; rank by PSNR on the object? And a clause for methods that change the faces (e.g. area / start >= 0.9
+    and no new boundary edges) before ball pivoting or similar is compared again?
+- **For Prof. Zhong:** colour alignment as a remeshing step (resample the surface with the colour boundaries the vertices
+  found as constraints) rather than vertex motion: still open. MeshFlow retraining: deferred (Fahad: not started yet).
 
 ## Current numbers (points vs GT, protocol v1, mean over the 12 set B shapes)
 Grid renders, 10 Dec (`docs/results/2026-12-10_rigs.md`; default config, TSDF 1M points): 24 views (the rig from now

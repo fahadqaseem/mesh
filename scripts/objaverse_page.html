@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test model candidates</title>
+<meta name="claude:search" content="A shortlist of five textured 3D scans from Objaverse, offered as the single test model for mesh reconstruction experiments. Each candidate shows four rendered views, its Sketchfab thumbnail, face and vertex counts, texture size, file size, licence and the reasons for and against it. Below are the selection funnel, the models left out, and whether the Smithsonian 3D and RWTT collections can be downloaded.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--slate:light-dark(#56616b,#9ba7b3);--line:light-dark(#e2e6ea,#28313a);--bar:light-dark(#c9d1d8,#3a4652);--yel:#ffd84a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 12px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 16px}
+h3{font-size:22px;line-height:1.15;margin:0}
+p{margin:0 0 10px;max-width:70ch}
+a{color:inherit}
+.lead{font-size:18px;color:var(--slate)}
+.rec{background:var(--yel);color:#101418;padding:14px 18px;border-radius:6px;margin:16px 0 0;max-width:none}
+.rec b{font-size:20px}
+.pick{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px 28px;padding-block:28px;border-top:1px solid var(--line)}
+.pick.first{border-top:0;padding-top:8px}
+.imgs{display:grid;gap:10px;align-content:start}
+.imgs img{width:100%;display:block;border-radius:6px;background:#fff}
+.imgs .sf{max-width:280px}
+.by{color:var(--slate);margin:4px 0 14px}
+.barrow{position:relative;height:30px;border-radius:4px;background:color-mix(in srgb,var(--bar) 35%,transparent);margin-bottom:12px}
+.barrow span{position:absolute;inset:0 auto 0 0;background:var(--bar);border-radius:4px}
+.barrow b{position:relative;line-height:30px;padding-left:10px;font-size:15px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 12px;font-size:15px}
+dt{color:var(--slate)}dd{margin:0}
+.uid{color:var(--slate);font-size:13px;overflow-wrap:anywhere}
+.funnel{display:grid;gap:6px;max-width:900px}
+.frow{display:grid;grid-template-columns:minmax(0,1fr) 7.5em;gap:12px;align-items:center;font-size:15px}
+.frow .barrow{margin:0;height:26px}
+.frow .barrow b{line-height:26px;font-weight:600}
+.frow .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.note{color:var(--slate);font-size:14px}
+.others{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px}
+.others img{width:100%;max-width:150px;display:block;border-radius:6px;background:#fff;margin-bottom:6px}
+.others p{font-size:14px;margin:0}
+.tag{font-weight:700}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px}
+ul{margin:0;padding-left:20px}li{margin-bottom:6px;max-width:70ch}
+footer{color:var(--slate);font-size:14px;border-top:1px solid var(--line)}
+img{max-width:100%}code{overflow-wrap:anywhere}
+.pick.first{grid-template-columns:minmax(0,1fr)}.pick.first .imgs{grid-template-columns:minmax(0,1fr)}
+@media(max-width:820px){.pick{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>Test model candidates</h1>
+<p class="lead">Five textured photogrammetry scans from Objaverse for the single test model of all experiments. Every one is CC BY 4.0, medium complexity, and textured from photos of the object itself. Pick one by name.</p>
+<p class="rec"><b>Recommended: Fire Hydrant.</b> A smooth body with small sharp parts, real paint, 90k faces, a Sketchfab staff pick.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap" id="picks"></div></section>
+
+<section class="band"><div class="wrap">
+<h2>Before picking: what the files are</h2>
+<ul>
+<li>The Objaverse files carry 1024 px textures for every model looked at, although Sketchfab lists originals of 2048 to 8192 px. The full-resolution archives can be downloaded from Sketchfab itself (a free account; CC BY allows it).</li>
+<li>No candidate is watertight (scans are open where the object stood). Chamfer, F1 and normal consistency still work; volume-based measures would not.</li>
+<li>The views above are our own renders of the Objaverse files, texture-mapped, with flat studio light; the thumbnails are the authors' own Sketchfab shots.</li>
+<li>Pieces: connected parts after welding the texture seams. Proportions: bounding-box sides over the longest.</li>
+</ul>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>How the five were found</h2>
+<p>The rule was fixed before any model was looked at (<code>scripts/objaverse_candidates.py</code>), from the metadata alone: no object files until the last two steps.</p>
+<div class="funnel" id="funnel"></div>
+<p class="note" style="margin-top:10px">Bar length on a log scale.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Also looked at</h2>
+<div class="others" id="others"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Smithsonian and RWTT can both be downloaded</h2>
+<div class="two">
+<div>
+<h3>Smithsonian 3D</h3>
+<ul style="margin-top:10px">
+<li>No account needed. The 3D API (3d-api.si.edu) lists 21,444 web GLB files (150k faces; 1k, 2k and 4k textures; Draco-compressed), 2,121 full-resolution PLY files and 4,189 zip packages (full-resolution and 150k-face OBJ).</li>
+<li>Licence CC0 for Open Access models; Objaverse-XL lists 2,407 Smithsonian GLBs (2,374 models), all CC0 1.0.</li>
+<li>Test download: a primate mandible (USNM 291064, medium web GLB, 0.78 MB) decodes to 94,836 vertices and 150,000 faces (DracoPy 1.7.0, which installs on the Grid). Its two 2048 px maps are occlusion and normal maps: no colour.</li>
+<li>Many natural-history scans have no colour texture, so colour scans must be picked one by one. trimesh cannot read Draco GLBs: decode first.</li>
+</ul>
+</div>
+<div>
+<h3>RWTT (Real-World Textured Things)</h3>
+<ul style="margin-top:10px">
+<li>568 photogrammetry models (texturedmesh.isti.cnr.it), OBJ with PNG textures and per-model metadata, in 7 Dropbox zips of 5.1 to 7.8 GB, about 41 GB in all.</li>
+<li>One model can be pulled without its whole zip: the zips allow range requests (listing the 6.5 GB first zip took 5 requests, one file 6 more).</li>
+<li>Full-resolution textures: 4096 px for 290 models, 8192 px for 212. Median 386k faces (10% under 34k, 10% over 1.16M).</li>
+<li>Licences: CC BY 407, CC BY-NC 77, CC BY-NC-SA 35, Smithsonian terms of use 28, CC BY-SA 11, CC BY-NC-ND 7, CC BY-ND 3.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<p>Objaverse 1.0 metadata and GLBs from allenai/objaverse at revision d77892b (dataset licence ODC-By; each model keeps its own licence, credit the author). Fourteen GLBs downloaded (85 MiB), no more. On the Grid: <code>outputs/objaverse/</code> (candidates.json, inspect.json, renders/) and <code>data/objaverse/glbs/</code>. Built 11 Dec 2026 by <code>scripts/objaverse_page.py</code>.</p>
+</div></footer>
+
+<script>
+{
+const D = /*DATA*/null;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n).toLocaleString("en-US");
+const maxF = Math.max(...D.picks.map(p => p.F));
+document.getElementById("picks").innerHTML = D.picks.map((p, i) => `
+<article class="pick${i === 0 ? " first" : ""}">
+  <div class="imgs">
+    <img src="img/${esc(p.uid)}_views.jpg" alt="${esc(p.name)}: four rendered views">
+    <img class="sf" src="img/${esc(p.uid)}_sf.jpg" alt="${esc(p.name)}: Sketchfab thumbnail">
+  </div>
+  <div>
+    <h3>${esc(p.name)}</h3>
+    <p class="by">by ${esc(p.user)} on Sketchfab, ${esc(p.lic)}${p.staff ? ", staff pick" : ""}, ${fmt(p.likes)} likes</p>
+    <div class="barrow"><span style="width:${(100 * p.F / maxF).toFixed(1)}%"></span><b>${fmt(p.F)} faces</b></div>
+    <dl>
+      <dt>vertices</dt><dd>${fmt(p.V)}</dd>
+      <dt>texture in the file</dt><dd>${esc(p.tex)} (Sketchfab original ${fmt(p.orig)} px)</dd>
+      <dt>GLB</dt><dd>${p.mb} MB</dd>
+      <dt>proportions</dt><dd>${esc(p.box)}</dd>
+      <dt>pieces</dt><dd>${fmt(p.comp)}, ${p.main}% of faces in the main one</dd>
+      <dt>capture</dt><dd>${esc(p.capture)}</dd>
+      <dt>LVIS category</dt><dd>${esc(p.lvis)}</dd>
+    </dl>
+    <p><b>For:</b> ${esc(p.why)}</p>
+    <p><b>Against:</b> ${esc(p.risk)}</p>
+    <p class="uid"><a href="${esc(p.url)}">Open on Sketchfab</a> · ${esc(p.uid)}</p>
+  </div>
+</article>`).join("");
+const lmax = Math.log10(D.funnel[0][1]);
+document.getElementById("funnel").innerHTML = D.funnel.map(([label, n]) => `
+<div class="frow"><div class="barrow"><span style="width:${(100 * Math.log10(n) / lmax).toFixed(1)}%"></span><b>${esc(label)}</b></div><div class="n">${fmt(n)}</div></div>`).join("");
+document.getElementById("others").innerHTML = D.others.map(o => `
+<div><img src="img/${esc(o.uid)}_view.jpg" alt="${esc(o.name)}">
+<p><a href="${esc(o.url)}">${esc(o.name)}</a></p>
+<p class="note">by ${esc(o.user)}, ${fmt(o.F)} faces</p>
+<p><span class="tag">${esc(o.verdict)}:</span> ${esc(o.reason)}</p></div>`).join("");
+}
+</script>
+</body>
+</html>
