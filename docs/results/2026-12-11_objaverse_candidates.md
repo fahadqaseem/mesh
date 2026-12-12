@@ -68,8 +68,8 @@ allows it), if the colour experiments need them.
 - Test: `data/smithsonian/test/USNM291064_mandible_medium.glb` (0.78 MB, HTTP 200): glTF 2.0 with
   `KHR_draco_mesh_compression` required. DracoPy 1.7.0 (manylinux2014: installs on the Grid; tried from a scratch
   folder, not in any env) decodes it to 94,836 vertices and 150,000 faces with UVs and normals; its two 2048 px JPEGs
-  are an occlusion and a normal map, **no colour map**. Many natural-history scans have no colour: colour scans need
-  picking one by one. trimesh cannot read Draco GLBs, so a decode step comes first.
+  are an occlusion and a normal map, **no colour map**. Only this scan was tested: whether a scan has a colour map
+  has to be checked file by file before one is picked. trimesh cannot read Draco GLBs, so a decode step comes first.
 
 ## RWTT: downloadable
 

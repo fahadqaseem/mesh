@@ -6,7 +6,7 @@ Last meeting: Fri 11 Dec, 1 pm. Meeting page (private): https://claude.ai/artifa
 (slug 5e49d8a2-06f0-4073-80d6-665c234194a2, version 1797004062-75c6), built from
 `docs/results/2026-12-11_meeting_summary.md` by `scripts/summary_page.py`.
 Test model candidates (private page, task 4): https://claude.ai/artifact/3R4BsqioiJTC89Pob5R8Ek
-(slug 138e1799-505b-41dc-99b5-c6f0187856d9, version 1797039380-500c), built by `scripts/objaverse_page.py`.
+(slug 138e1799-505b-41dc-99b5-c6f0187856d9, version 1797039950-dcab), built by `scripts/objaverse_page.py`.
 
 ## Decisions of the meeting of 11 Dec (Prof. Zhong; rows in `docs/decisions.md`)
 - **New main direction (a quick paper): make Mesh Splatting anisotropic, inside the method** (Held et al., CVPR 2026,
@@ -38,7 +38,7 @@ Test model candidates (private page, task 4): https://claude.ai/artifact/3R4Bsqi
    the default random pick, against the FPS ones (vertex counts, Chamfer).
 4. **Done:** 5 Objaverse candidates on the page above, Fire Hydrant recommended (Owl, Birkenstock sandal, Fire
    extinguisher, Gargoyle statue; all CC BY 4.0 photogrammetry, 29k-160k faces). Smithsonian (CC0; web GLBs
-   Draco-compressed; many scans without colour) and RWTT (568 models, 41 GB in 7 zips, single models by range
+   Draco-compressed; the one scan tested has no colour map) and RWTT (568 models, 41 GB in 7 zips, single models by range
    requests, full-resolution textures) can both be downloaded (`docs/results/2026-12-11_objaverse_candidates.md`).
    Downloaded: Objaverse metadata (577 MB) and 14 GLBs (85 MiB) only.
 MeshFlow retraining is not started yet (Fahad).

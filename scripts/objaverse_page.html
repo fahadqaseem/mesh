@@ -92,7 +92,7 @@ img{max-width:100%}code{overflow-wrap:anywhere}
 <li>No account needed. The 3D API (3d-api.si.edu) lists 21,444 web GLB files (150k faces; 1k, 2k and 4k textures; Draco-compressed), 2,121 full-resolution PLY files and 4,189 zip packages (full-resolution and 150k-face OBJ).</li>
 <li>Licence CC0 for Open Access models; Objaverse-XL lists 2,407 Smithsonian GLBs (2,374 models), all CC0 1.0.</li>
 <li>Test download: a primate mandible (USNM 291064, medium web GLB, 0.78 MB) decodes to 94,836 vertices and 150,000 faces (DracoPy 1.7.0, which installs on the Grid). Its two 2048 px maps are occlusion and normal maps: no colour.</li>
-<li>Many natural-history scans have no colour texture, so colour scans must be picked one by one. trimesh cannot read Draco GLBs: decode first.</li>
+<li>Only this scan was tested: whether a scan has a colour map has to be checked file by file before one is picked. trimesh cannot read Draco GLBs: decode first.</li>
 </ul>
 </div>
 <div>
