@@ -3,6 +3,20 @@
 One entry per run. Newest on top. Claude: append here after every run, and keep "Next up" current.
 
 ## Next up
+Plan of 12 Dec (Fahad; `docs/decisions.md`, 2026-12-12), in order, commit and push after each. Route A reruns and
+MeshFlow retraining wait.
+0. [x] **Test model scene:** the Objaverse Fire Hydrant (7f9164e6018c4ec7a3585bbf6e6d70df; pending Prof. Zhong's OK,
+       backup the Fire extinguisher), normalised, 24 views on the three rings + 8 held-out views with its own texture,
+       known cameras: `data/scenes_r24/objaverse_hydrant_7f9164e6`, `data/scenes_heldout/objaverse_hydrant_7f9164e6`
+       (test_model_scene entry).
+1. [ ] **Mesh Splatting on the test model** (our VGGT points with the known cameras; random background if the white
+       one leaves floaters): held-out PSNR / SSIM / LPIPS, Chamfer / F1 / NC, mesh statistics, time, memory, OBJ.
+2. [ ] **Feature alignment of stretched triangles** (aspect ratio >= 2: long axis vs the GT's least-curvature direction
+       and colour isolines), on the garden and test-model Mesh Splatting meshes.
+3. [ ] **Design doc** `docs/anisotropic_stage2.md` (anisotropic restricted Voronoi diagram in place of effrdel).
+4. [ ] **Our pipeline (MeshFlow default pick) and TS+ on the test model**, an OBJ at every step, one step-by-step figure.
+5. [ ] **Garden meshes for sharing:** binary PLY copies and a cropped centre version.
+
 Plan after the meeting of 11 Dec (Fahad; decisions in `docs/decisions.md`, 2026-12-11), in order, commit and push
 after each. MeshFlow retraining is not started yet (Fahad).
 1. [x] **Mesh Splatting on its own data:** done (meshsplat_setup and meshsplat_garden entries,
@@ -98,6 +112,31 @@ Next:
 ```
 
 ## Runs
+
+### 2026-12-12  test_model_scene (plan of 12 Dec, step 0: the single test model)
+Goal: the test scene every experiment of the plan uses: the Objaverse Fire Hydrant normalised, rendered with its own
+  texture from known cameras; input images, GT mesh (OBJ) and cameras saved.
+Input: `data/objaverse/glbs/000-045/7f9164e6018c4ec7a3585bbf6e6d70df.glb` (CC BY 4.0, jvouillon; 3 parts: the
+  textured body, 89,726 faces, one 1024 px base-colour JPEG, and two small untextured parts, 418 and 69 faces).
+Config: `slurm/test_model_prep.sbatch`, job 43683747 (CPU, 19 s): `scripts/render_views.py --texture maps` (new: the
+  GLB's own materials with the texture sampled per pixel, not baked into vertex colours) --up y, normalised into the
+  unit sphere (Y up, bbox centre at the origin), 518 px, yfov 40, radius 3, white background, alpha masks; 24 views
+  (rings of 8 at 20, 50, -10 deg) and 8 held-out views (rings of 4 at 35 and 5 deg, azimuths +10 deg); light 2,
+  ambient 0.5, 3x3 supersampling (the Grid preset, light 9 / ambient 0.9, clipped a colour channel on 61% of the
+  hydrant's pixels in a 2-view test; light 2 / ambient 0.5 on none, mean colour 0.98x the texture's in red).
+  `scripts/scene_export.py` (new): the textured GT as OBJ in the normalised frame, cameras.json (K, camera-to-world
+  OpenGL, world-to-camera OpenCV) in both folders.
+Result: `data/scenes_r24/objaverse_hydrant_7f9164e6` (images_tex/, images_tex_masks/, gt_normalized.ply 61,056 V /
+  90,213 F, gt_textured/gt.obj, gt_cam_poses.npy, cameras.json, gt_transform.json), `data/scenes_heldout/objaverse_
+  hydrant_7f9164e6` (8 views, cameras.json), `data/scenes/objaverse_hydrant_7f9164e6` -> scenes_r24 (for scoring);
+  GT OBJ for MeshLab `outputs/meshlab/objaverse_hydrant_7f9164e6_gt/gt.obj` (+ mtl, texture); contact sheet
+  `outputs/test_model/objaverse_hydrant_7f9164e6/views.png`. The exported OBJ re-renders like the GLB (silhouette
+  IoU 0.9999, gradient correlation 0.987 inside the object; shading differs, the MTL has no metallic term).
+Notes / what I saw: the object fills about 80% of the image height; the chains are thin; the base's underside is
+  seen only by the -10 deg ring. The raw GLB sits far from the origin (node translation 33,162 / -29,372 units, float32
+  positions near 30,000 with a 20,000-unit object: 2e-7 relative precision, no loss); everything after the node matrix
+  is float64.
+Next: VGGT points on the 24 views (start points for Mesh Splatting and TS+, and our pipeline's points).
 
 ### 2026-12-11  meshsplat_garden (plan after the meeting of 11 Dec, task 1: Mesh Splatting on its own data, garden)
 Goal: Mesh Splatting (official code at 2a810a6) on Mip-NeRF 360 garden with the authors' settings, against the paper

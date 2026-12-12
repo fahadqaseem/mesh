@@ -4,7 +4,11 @@ This gives us photos where the true shape is known, so the whole pipeline can be
 
 Usage:
     python scripts/render_views.py --mesh data/gt/bunny.stl --out data/scenes/bunny/images_tex --texture procedural
-    (--texture original renders the file's own materials, e.g. ShapeNet; see scripts/prep_dataset.py;
+    (--texture original renders the file's own materials, e.g. ShapeNet; see scripts/prep_dataset.py; their UV
+     textures are baked into vertex colours (baked_copy), fine for flat materials but a blur of scan textures;
+     --texture maps renders the file's own materials with their texture maps sampled per pixel (pyrender texture
+     mapping, the glTF material as it is: double-sided flag, metallic and roughness factors), for scanned models
+     such as the Objaverse test model (11 Dec plan, step 0);
      --texture patches paints hard-edged colour patches, one flat colour per 3D Voronoi cell;
      --masks also writes <out>_masks/mask_<i>.png, the alpha of each view: the view is rendered a second time on a
      black background, alpha = 1 - (white - black) / 255, exact also for anti-aliased silhouette pixels; outside the
@@ -274,8 +278,9 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=8, help="views per ring")
     ap.add_argument("--elevations", default="20,50", help="comma-separated ring elevations in degrees")
     ap.add_argument("--up", choices=["z", "y"], default="z", help="up axis of the input mesh (Thingi10K STL: z)")
-    ap.add_argument("--texture", choices=["none", "procedural", "original", "patches"], default="none",
-                    help="original: render the file's own materials / UV textures (e.g. ShapeNet OBJ + MTL)")
+    ap.add_argument("--texture", choices=["none", "procedural", "original", "maps", "patches"], default="none",
+                    help="original: render the file's own materials / UV textures (e.g. ShapeNet OBJ + MTL), textures "
+                         "baked into vertex colours; maps: the same materials with texture maps sampled per pixel")
     ap.add_argument("--seed", type=int, default=0, help="procedural texture seed")
     ap.add_argument("--size", type=int, default=518)   # VGGT's native resolution
     ap.add_argument("--azimuth-offset", type=float, default=0.0, help="degrees added to every ring's azimuths")
@@ -323,7 +328,7 @@ def main() -> None:
         raise SystemExit("--labels needs --check-against: the photos decide which of two coinciding faces shows")
     if args.labels and args.texture != "original":
         raise SystemExit("--labels needs --texture original")
-    if args.texture == "original":
+    if args.texture in ("original", "maps"):
         # same normalisation applied to every textured part of the file, so the render matches gt_normalized.ply
         src = trimesh.load(args.mesh, force="scene")
         m = np.eye(4)
@@ -334,6 +339,9 @@ def main() -> None:
                 continue
             g = geom.copy()
             g.apply_transform(m)
+            if args.texture == "maps":                  # the file's material and texture map, sampled per pixel
+                scene.add(pyrender.Mesh.from_trimesh(g, smooth=False))
+                continue
             part = baked_copy(g)
             drawn = two_sided(part) if args.two_sided else part
             node = scene.add(pyrender.Mesh.from_trimesh(drawn, smooth=False))
